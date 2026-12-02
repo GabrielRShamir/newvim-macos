@@ -106,7 +106,7 @@ pub fn run(command: Commands) -> anyhow::Result<()> {
         #[cfg(unix)]
         Commands::Exec => execute_command(),
         Commands::Version => {
-            println!("{}", &*VERSION);
+            println!("{}", *VERSION);
             Ok(())
         }
     }
