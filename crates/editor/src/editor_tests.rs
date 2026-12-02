@@ -43438,7 +43438,7 @@ async fn test_non_utf_8_opens(cx: &mut TestAppContext) {
 
     let fs = FakeFs::new(cx.executor());
     fs.insert_tree("/root1", json!({})).await;
-    fs.insert_file("/root1/one.pdf", vec![0xff, 0xfe, 0xfd])
+    fs.insert_file("/root1/one.txt", vec![0xff, 0xfe, 0xfd])
         .await;
 
     let project = Project::test(fs, ["/root1".as_ref()], cx).await;
@@ -43452,7 +43452,7 @@ async fn test_non_utf_8_opens(cx: &mut TestAppContext) {
 
     let handle = workspace
         .update_in(cx, |workspace, window, cx| {
-            let project_path = (worktree_id, rel_path("one.pdf"));
+            let project_path = (worktree_id, rel_path("one.txt"));
             workspace.open_path(project_path, None, true, window, cx)
         })
         .await

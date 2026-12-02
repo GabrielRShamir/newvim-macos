@@ -5592,13 +5592,13 @@ impl ProjectItem for Buffer {
         cx: &mut App,
     ) -> Option<Task<Result<Entity<Self>>>> {
         // Even a PDF containing only ASCII must not be opened as an editable buffer.
-        if path
-            .path
-            .as_std_path()
-            .extension()
+        let project_ref = project.read(cx);
+        if project_ref
+            .absolute_path(path, cx)
+            .as_deref()
+            .and_then(Path::extension)
             .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
-            && project
-                .read(cx)
+            && project_ref
                 .entry_for_path(path, cx)
                 .is_some_and(|entry| entry.is_file())
         {

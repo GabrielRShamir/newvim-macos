@@ -22946,6 +22946,29 @@ async fn test_read_only_files_empty_setting(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+async fn test_pdf_opens_as_unsupported_document_instead_of_text(cx: &mut TestAppContext) {
+    init_test(cx);
+    let fs = FakeFs::new(cx.executor());
+    fs.insert_tree(
+        "/project",
+        json!({ "document.PDF": "%PDF-1.7", "note.txt": "text" }),
+    )
+    .await;
+    let project = Project::test(fs, [Path::new("/project")], cx).await;
+
+    for (name, pdf) in [("document.PDF", true), ("note.txt", false)] {
+        let open = cx.update(|cx| {
+            let path = project
+                .read(cx)
+                .find_project_path(Path::new(name), cx)
+                .unwrap();
+            <Buffer as project::ProjectItem>::try_open(&project, &path, cx).unwrap()
+        });
+        assert_eq!(open.await.is_err(), pdf);
+    }
+}
+
+#[gpui::test]
 #[cfg(not(windows))]
 async fn test_os_read_only_files_open_as_read_only(cx: &mut gpui::TestAppContext) {
     init_test(cx);
