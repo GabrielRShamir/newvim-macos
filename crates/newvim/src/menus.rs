@@ -78,6 +78,8 @@ fn menus() -> Vec<Menu> {
             MenuItem::separator(),
             MenuItem::action("Open…", workspace::Open::default()),
             MenuItem::action("Go to File…", workspace::ToggleFileFinder::default()),
+            #[cfg(feature = "tailscale")]
+            MenuItem::action("Open on Another Device…", newvim_tailnet::TailscalePeers),
             MenuItem::separator(),
             MenuItem::action("Save", workspace::Save { save_intent: None }),
             MenuItem::action("Save As…", workspace::SaveAs),

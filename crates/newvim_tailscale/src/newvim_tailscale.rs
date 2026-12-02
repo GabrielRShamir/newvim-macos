@@ -118,15 +118,30 @@ pub struct Peer {
     /// The owner's display name, empty when the status had no entry for `user_id`.
     #[serde(skip)]
     pub user: String,
-    /// Whether the peer runs Tailscale SSH (it advertises SSH host keys).
-    #[serde(rename = "sshHostKeys", deserialize_with = "non_empty")]
-    pub ssh: bool,
+    /// The peer's SSH host keys as `known_hosts` key fields (`ssh-ed25519 AAAA...`).
+    /// Non-empty exactly when the peer runs Tailscale SSH.
+    #[serde(rename = "sshHostKeys", deserialize_with = "or_default")]
+    pub ssh_host_keys: Vec<String>,
 }
 
 impl Peer {
     /// Online and running Tailscale SSH, so a remote project can be opened on it.
     pub fn can_open_remotely(&self) -> bool {
-        self.online && self.ssh
+        self.online && self.runs_ssh()
+    }
+
+    /// Whether the peer runs Tailscale SSH.
+    pub fn runs_ssh(&self) -> bool {
+        !self.ssh_host_keys.is_empty()
+    }
+
+    /// `known_hosts` lines pinning this peer's host keys for `host`, so the first
+    /// connection needs no "are you sure?" prompt and a changed key is refused.
+    pub fn known_hosts(&self, host: &str) -> String {
+        self.ssh_host_keys
+            .iter()
+            .map(|key| format!("{host} {key}\n"))
+            .collect()
     }
 
     /// The host to give `ssh`: the MagicDNS name, else the first Tailscale IP.
@@ -263,9 +278,4 @@ fn or_default<'de, D: Deserializer<'de>, T: Default + Deserialize<'de>>(
     deserializer: D,
 ) -> Result<T, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_default())
-}
-
-fn non_empty<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
-    let keys: Option<Vec<String>> = Option::deserialize(deserializer)?;
-    Ok(keys.is_some_and(|keys| !keys.is_empty()))
 }

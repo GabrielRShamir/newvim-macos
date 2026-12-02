@@ -46,7 +46,7 @@ fn parses_running_status() {
     let this_node = status.this_node.as_ref().unwrap();
     assert_eq!(this_node.host_name, "My-Laptop");
     assert_eq!(this_node.user, "Alex Example");
-    assert!(!this_node.ssh);
+    assert!(!this_node.runs_ssh());
 
     let devbox = &status.peers[0];
     assert_eq!(
@@ -59,8 +59,17 @@ fn parses_running_status() {
             tailscale_ips: vec!["100.100.1.2".into(), "fd7a:115c:a1e0::2".into()],
             user_id: 501,
             user: "Alex Example".into(),
-            ssh: true,
+            ssh_host_keys: vec![
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLE"
+                    .into()
+            ],
         }
+    );
+    let devbox = &status.peers[0];
+    assert!(devbox.runs_ssh());
+    assert_eq!(
+        devbox.known_hosts("devbox.example-tailnet.ts.net"),
+        "devbox.example-tailnet.ts.net ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLE\n"
     );
 }
 
@@ -115,7 +124,7 @@ fn tolerates_nulls_and_missing_fields() {
     let json = r#"{"BackendState":"Running","Peer":{"k":{"HostName":"bare","TailscaleIPs":null,"sshHostKeys":null}}}"#;
     let peer = &parse_status(json.as_bytes()).unwrap().peers[0];
     assert_eq!(peer.host_name, "bare");
-    assert!(!peer.online && !peer.ssh && peer.tailscale_ips.is_empty());
+    assert!(!peer.online && !peer.runs_ssh() && peer.tailscale_ips.is_empty());
 }
 
 #[test]

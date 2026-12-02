@@ -5641,6 +5641,7 @@ dependencies = [
  "newvim_import",
  "newvim_module",
  "newvim_playground",
+ "newvim_tailnet",
  "newvim_welcome",
  "node_runtime",
  "paths",
@@ -5730,6 +5731,31 @@ name = "newvim_tabs"
 version = "0.1.0"
 dependencies = [
  "newvim_panes",
+]
+
+[[package]]
+name = "newvim_tailnet"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "askpass",
+ "db",
+ "editor",
+ "futures 0.3.34",
+ "gpui",
+ "log",
+ "menu",
+ "newvim_module",
+ "newvim_tailscale",
+ "paths",
+ "project",
+ "release_channel",
+ "remote",
+ "semver",
+ "tempfile",
+ "ui",
+ "util",
+ "workspace",
 ]
 
 [[package]]

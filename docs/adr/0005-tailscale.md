@@ -35,15 +35,18 @@ pub struct Status { pub backend_state: String, pub magic_dns_suffix: String,
 impl Status { pub fn remote_peers(&self) -> impl Iterator<Item = &Peer>; }
 
 pub struct Peer { pub host_name: String, pub dns_name: String, pub os: String, pub online: bool,
-                  pub tailscale_ips: Vec<String>, pub user_id: u64, pub user: String, pub ssh: bool }
-impl Peer { pub fn can_open_remotely(&self) -> bool; pub fn ssh_host(&self) -> Option<&str>; }
+                  pub tailscale_ips: Vec<String>, pub user_id: u64, pub user: String,
+                  pub ssh_host_keys: Vec<String> }
+impl Peer { pub fn runs_ssh(&self) -> bool; pub fn can_open_remotely(&self) -> bool;
+            pub fn ssh_host(&self) -> Option<&str>; pub fn known_hosts(&self, host: &str) -> String; }
 ```
 
 - CLI search order: macOS `/Applications/Tailscale.app/Contents/MacOS/Tailscale`,
   `/opt/homebrew/bin`, `/usr/local/bin`, then `PATH`; Linux `PATH`; Windows
   `%ProgramFiles%\Tailscale\tailscale.exe`, then `PATH`; finally the helper path the caller
   passes.
-- `ssh` is true when the peer advertises `sshHostKeys` (it runs Tailscale SSH).
+- `runs_ssh` is true when the peer advertises `sshHostKeys` (it runs Tailscale SSH);
+  `known_hosts` turns those keys into `known_hosts` lines for a host name.
   `ssh_host` is the MagicDNS name without its trailing dot, else the first Tailscale IP.
 - Errors map one-to-one to UI states: install Tailscale / start Tailscale / log in (with the
   URL) / report a bug. `BackendState` `NeedsLogin` and `NeedsMachineAuth` are `NeedsLogin`;
@@ -79,6 +82,36 @@ embeds `tailscale.com/tsnet`, `wgengine/netstack` (userspace networking, no TUN)
 follows the same shape (tsnet + netstack, no TUN, no root) at under half the size, because it
 is stripped and carries none of Rex's own code.
 
+## `newvim_tailnet` (module, feature `tailscale`)
+
+Menu File > Open on Another Device… (`newvim::TailscalePeers`).
+
+1. **Peers.** A modal lists the tailnet's devices, online first. Each row says how it
+   will be reached: "Tailscale SSH", "regular SSH" or "offline". If Tailscale is missing,
+   stopped or logged out, the modal says so and what to do.
+2. **Address.** Enter on a peer offers one editable line, `user@host:folder`
+   (`Address::parse`). The user is the one used last for that host, else the local user
+   name; the folder defaults to `~`. User and host are restricted to plain name
+   characters, because they become `ssh` arguments and a file name.
+3. **Connect.** A second modal shows progress and asks for whatever `ssh` asks for
+   (password, key passphrase). Escape stops the attempt. On success the folder opens in a
+   **new window**; the local window is untouched. On failure the modal shows the error.
+
+Host keys: for a peer that runs Tailscale SSH, the keys Tailscale reports are written to
+`<data dir>/tailscale_known_hosts/<host>` and `ssh` is run with
+`UserKnownHostsFile=<that file>` and `StrictHostKeyChecking=yes`. There is no first-contact
+question and a changed key is refused. Other peers use the user's own `known_hosts`.
+
+Server program: the remote side runs `newvim-remote-server` (the port of Zed's
+`remote_server`, `crates/remote_server`). Nothing is downloaded. NewVim copies its own
+copy over `ssh` (`upload_binary_over_ssh`), looked up as `NEWVIM_REMOTE_SERVER`, else
+`newvim-remote-server-<os>-<arch>[.gz]` beside the app or in `<data dir>/remote_servers`.
+`scripts/build_remote_server.sh` builds it.
+
+Not verified: an actual remote session. No peer on the development tailnet runs
+Tailscale SSH and the machine has no key-based SSH target, so everything after the
+address prompt is checked by compilation and unit tests only.
+
 ## Out of scope
 
 - Peer-to-peer collaboration, Taildrop, Funnel/Serve, exit nodes.
@@ -88,11 +121,11 @@ is stripped and carries none of Rex's own code.
 
 ## Open questions
 
-- Should `Peer` expose the raw `sshHostKeys` so the remote-dev layer can write a NewVim
-  known_hosts file and skip the first-connect host-key prompt (see
-  `docs/research/remote-dev.md` §4)? Needed by integration step 6.
-- Where does NewVim keep the remote user per peer (settings vs workspace DB)?
 - Distribution of the helper: separate download, or bundled in a "with Tailscale" build?
-- Check-mode SSH needs a patch to Zed's `ssh.rs` connect flow (stream stderr, pause the
-  17 s timeout). Upstream it, or carry it in `scripts/vendor_zed.py`?
-- How NewVim builds and ships its own `remote_server` per host target (see research note).
+- Distribution of `newvim-remote-server`: one per host target has to ship with the app
+  (or be downloadable) before this works without a local build.
+- Check-mode Tailscale SSH (a browser approval per connection) needs a patch to the
+  vendored `ssh.rs` connect flow: stream stderr so the URL is shown, and pause the 17 s
+  timeout. Not done; such a connection fails with a timeout today.
+- The tsnet helper is not wired into the module yet: `find_cli(None)` only looks for the
+  installed Tailscale.

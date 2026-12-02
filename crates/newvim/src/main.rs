@@ -185,21 +185,37 @@ fn main() {
             if let Err(e) = open.await {
                 log::error!("failed to open window: {e:#}");
             }
-            cx.update(|cx| {
-                let Some(window) = cx.active_window() else {
-                    return;
-                };
-                for name in startup_actions {
-                    match cx.build_action(&name, None) {
-                        Ok(action) => {
-                            window
-                                .update(cx, |_, window, cx| window.dispatch_action(action, cx))
-                                .ok();
-                        }
-                        Err(error) => log::error!("--action {name}: {error}"),
+            // No window is "active" when the app was started in the background.
+            let Some(window) =
+                cx.update(|cx| cx.active_window().or_else(|| cx.windows().first().copied()))
+            else {
+                return;
+            };
+            for name in startup_actions {
+                let action = match cx.update(|cx| cx.build_action(&name, None)) {
+                    Ok(action) => action,
+                    Err(error) => {
+                        log::error!("--action {name}: {error}");
+                        continue;
                     }
+                };
+                // An action is routed through the focused element of the last drawn frame,
+                // so wait (at most 2 s) until a frame that can route it has been drawn.
+                for _ in 0..40 {
+                    let ready = window
+                        .update(cx, |_, window, cx| window.is_action_available(&*action, cx))
+                        .unwrap_or(true);
+                    if ready {
+                        break;
+                    }
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(50))
+                        .await;
                 }
-            });
+                window
+                    .update(cx, |_, window, cx| window.dispatch_action(action, cx))
+                    .ok();
+            }
         })
         .detach();
         cx.activate(true);

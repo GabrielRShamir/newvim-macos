@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 # One feature per module (docs/adr/0001). `--no-default-features` is the core editor.
-default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions"]
+default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tailscale"]
 # Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
 syntax = ["languages/load-grammars"]
 # Grammars compiled to WASM (from extensions). Adds wasmtime, about 6.7 MB. Off by default.
@@ -27,6 +27,8 @@ settings-ui = ["dep:settings_ui"]
 import = ["dep:newvim_import"]
 # Data-only extensions from the local extensions folder, with live reload.
 extensions = ["dep:newvim_extensions"]
+# Open a folder on another of your devices. Uses the installed Tailscale and `ssh`.
+tailscale = ["dep:newvim_tailnet"]
 # "Change…" in the playground opens the key bindings window on that action.
 playground = ["dep:newvim_playground", "keymap-editor"]
 # The editing style page needs Vim mode to exist so it can switch to it.
@@ -55,6 +57,7 @@ newvim_extensions = { workspace = true, optional = true }
 newvim_import = { workspace = true, optional = true }
 newvim_module.workspace = true
 newvim_playground = { workspace = true, optional = true }
+newvim_tailnet = { workspace = true, optional = true }
 newvim_welcome = { workspace = true, optional = true }
 node_runtime.workspace = true
 paths.workspace = true
