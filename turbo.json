@@ -4,6 +4,11 @@
     "experimentalCargoWorkspaces": true,
     "experimentalTaskCommand": true
   },
+  "globalEnv": [
+    "CARGO_INCREMENTAL",
+    "CARGO_PROFILE_DEV_DEBUG",
+    "CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG"
+  ],
   "tasks": {
     "build": {
       "inputs": [
