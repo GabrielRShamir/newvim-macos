@@ -53,24 +53,24 @@ whose commits are on the release line as cherry-picks (`git cherry` shows only `
 `feat/modular-roadmap`, `design/ux-system` and `t3/review-newvim-modular-roadmap` were
 already ancestors.
 
-## 3. Known gaps
+## 3. macOS integration
 
-From testing the pre-alpha `.app`. Each is a GitHub issue labelled `gap`; none is
-implemented here. "Upstream" means a crate in `upstream/zed/crates`.
+| Issue | Available in the app | Scope |
+|---|---|---|
+| #2 | Arcade start page, local recent projects, session restore, and Finder open events | Startup restores local windows according to `restore_on_startup`. Remote workspaces require an explicit connection. |
+| #3 | Project file tree with directory folding and keyboard navigation | Uses the project's existing hidden and ignored file settings. |
+| #4 | Terminal panel and terminal tabs | The shell opens in the project directory. Use View > Terminal or Ctrl+backtick. |
+| #5 | Image tabs, Markdown preview, and PDF handoff | Use View > Markdown Preview. Local PDFs open in the system reader from the file tab. |
+| #6 | Project title, file outline, project symbols, tab switcher, diagnostics and Git reports | Symbols and diagnostics use available language servers. Git status and diff are read-only snapshots. |
+| #7 | NewVim names in menus, settings, key binding labels and the palette | Existing stored identifiers still load. NewVim writes the original default keymap identifier for older builds. |
+| #8 | Settings opens on Essentials | Full settings remain searchable. |
+| #9 | Installed extensions and native folder install | The catalog is local. Extensions contain data, and WASM grammars still require the opt-in feature. |
+| #10 | Arcade wordmark and visible Vim mode pills | One Light remains the light theme. Animated splits and further native tab styling are open. |
 
-| # | Gap | Scope | Upstream |
-|---|---|---|---|
-| 1 | No start page | Launch opens an empty untitled buffer (`Editor::new_file` in `crates/newvim/src/main.rs`). Want a home page with recent projects; the design planned a wordmark screen in `newvim_welcome` (today it is only the editing style picker). The vendored `workspace/src/welcome.rs` (Zed's welcome page with recent projects) is never opened. | `recent_projects`, `onboarding` |
-| 2 | No file tree | No project panel at all | `project_panel` |
-| 3 | Terminal does not open | `terminal` is vendored, its view is not | `terminal_view` |
-| 4 | Non-text documents do nothing | Images, PDFs, Markdown preview. Zed has no PDF viewer, so PDF needs new work | `image_viewer`, `markdown_preview` (also `svg_preview`) |
-| 5 | Missing basics | Title bar, outline / symbol search, tab switcher, diagnostics panel, Git UI | `title_bar`, `outline`, `outline_panel`, `tab_switcher`, `diagnostics`, `git_ui` |
-| 6 | Zed identity leaks | Release channel display names "Zed Dev"/"Zed" and app ids `Zed-Editor-*` in `crates/release_channel/src/lib.rs`; ~145 Rust string literals mentioning Zed (e.g. "Welcome to Zed", "Update Zed", "A newer version of Zed changed the database"); 153 `zed.dev` references in `crates/` and `assets/`; lines mentioning Zed in `assets/settings/default.json` (9) and `assets/keymaps/` (34), mostly comments | n/a (rename in the vendored crates) |
-| 7 | Settings too long to navigate | Need a short curated settings surface or presets, so the editor can be tailored without reading every Zed option | `settings_ui` (vendored; curation is NewVim work), `settings_profile_selector` for presets |
-| 8 | Extensions: no browse/install | Only data-only extensions from a local folder; no list, browse or install UI | `extensions_ui`, `extension_host` |
-| 9 | Design items not visible in-app | Vim mode pills (Normal amber / Insert green / Visual crimson) unverified in the running app; light Arcade theme deferred; Bonsplit-style animated splits and native macOS tab look never pursued | n/a (`vim` mode indicator, `theme`, `workspace` pane rendering are vendored) |
+The draft PR remains the review and CI entry point. The signed local bundle is built with
+`scripts/bundle_mac.sh`. See [pre-alpha packaging](release/pre-alpha.md).
 
-## 4. Verification
+## 4. Consolidation baseline verification
 
 Run locally on macOS (Apple silicon, Xcode selected) the way CI runs them, after the fixes
 committed on this branch:
@@ -86,5 +86,7 @@ committed on this branch:
 | `cargo build -p newvim --no-default-features` | pass |
 | Launch `target/debug/newvim --user-data-dir <tmp> sample.md` | window opens with the file's tab (and the first-run Editing Style page), then quit |
 
-Linux and Windows CI jobs have never run; the workflow marks them non-blocking.
-`file_finder` tests stay excluded (from the baseline CI commit) and were not re-checked.
+Follow-up verification restored the file finder suite to CI. Ubuntu's earlier workspace
+test link failed with a linker bus error. Hosted jobs now disable Cargo incremental
+artifacts and development debug symbols to reduce runner disk usage. Linux and
+Windows remain non-blocking.

@@ -4,14 +4,19 @@
 
 Created in [T3 Code](https://t3.codes).
 
-A plain text editor built from [Zed](https://github.com/zed-industries/zed)'s editor crates, with AI, telemetry, sign-in and collaboration removed, not just switched off. It is made of switchable modules; see `docs/adr/0001-modular-architecture.md`.
+A macOS editor and workspace built from [Zed](https://github.com/zed-industries/zed)'s editor crates, with AI, telemetry, sign-in and collaboration removed, not just switched off. It is made of switchable modules; see `docs/adr/0001-modular-architecture.md`.
 
 ## Build & run
 
+Select full Xcode before building.
+
 ```sh
-sudo xcode-select -s /Applications/Xcode.app/Contents/Developer   # once; gpui needs Xcode, not just CLT
-cargo run -- path/to/file.txt
+scripts/bundle_mac.sh
+open target/release/bundle/NewVim.app
 ```
+
+For development, run `cargo run --locked -p newvim -- path/to/project`.
+To open a file in the bundled app from a shell, use `open -a NewVim path/to/file`.
 
 ## Layout
 

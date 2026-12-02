@@ -7,7 +7,7 @@ A local test build of `NewVim.app`. It's ad-hoc signed and not notarized, has no
 Needs full Xcode selected (`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`), not just the Command Line Tools.
 
 ```sh
-scripts/bundle_mac.sh               # cargo build --release -p newvim, then bundle
+scripts/bundle_mac.sh               # cargo build --release --locked -p newvim, then bundle
 scripts/bundle_mac.sh --skip-build  # re-bundle the existing target/release/newvim
 ```
 
@@ -23,8 +23,8 @@ The app lands at `target/release/bundle/NewVim.app`. Open it with `open target/r
 ## Known gaps
 
 - **Gatekeeper.** The app is ad-hoc signed. A copy built on this Mac opens normally. A copy downloaded or AirDropped to another Mac is quarantined: right-click > Open, or run `xattr -dr com.apple.quarantine NewVim.app`.
-- **No `newvim` CLI on PATH**, no "Install CLI" action, no URL scheme and no document types, so Finder's "Open With" doesn't list NewVim.
+- **No `newvim` CLI on PATH** or URL scheme. Finder lists NewVim as an alternate app for text, source, Markdown and image files.
 - **Existing settings win.** If `~/.config/newvim/settings.json` already exists from a dev build, it still says `"dark": "One Dark"`. Change that line, or pick NewVim Arcade in the theme selector, to see Arcade.
 - **No light Arcade theme.** Light mode uses One Light (design open question 3).
-- **The release channel is still `dev`** (Zed's default), so the app reports itself as a dev build.
+- **The release channel is still `dev`.** This keeps existing local workspace state on the same database.
 - Release builds use fat LTO with `codegen-units = 1` and take a long time (see `docs/measurements.md`). Use `--skip-build` to re-bundle.
