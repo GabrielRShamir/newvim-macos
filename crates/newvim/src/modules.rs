@@ -35,6 +35,8 @@ pub static MODULES: &[Module] = &[
     newvim_tabs_ui::MODULE,
     #[cfg(feature = "terminal")]
     terminal_view::MODULE,
+    #[cfg(feature = "workspace-tools")]
+    newvim_workspace_tools::MODULE,
     #[cfg(feature = "previews")]
     Module::new("previews", "Images and rendered Markdown", |cx| {
         image_viewer::init(cx);

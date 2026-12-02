@@ -2002,6 +2002,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "diagnostics"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "collections",
+ "ctor",
+ "editor",
+ "futures-lite",
+ "gpui",
+ "indoc",
+ "itertools 0.14.0",
+ "language",
+ "log",
+ "lsp",
+ "markdown",
+ "pretty_assertions",
+ "project",
+ "rand 0.9.4",
+ "serde_json",
+ "settings",
+ "text",
+ "theme",
+ "theme_settings",
+ "ui",
+ "unindent",
+ "util",
+ "workspace",
+ "zed_actions",
+ "zlog",
+]
+
+[[package]]
 name = "diff"
 version = "0.1.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5698,6 +5730,7 @@ dependencies = [
  "newvim_tabs_ui",
  "newvim_tailnet",
  "newvim_welcome",
+ "newvim_workspace_tools",
  "node_runtime",
  "paths",
  "project",
@@ -5870,6 +5903,30 @@ dependencies = [
  "settings",
  "ui",
  "vim_mode_setting",
+ "workspace",
+]
+
+[[package]]
+name = "newvim_workspace_tools"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "diagnostics",
+ "editor",
+ "git",
+ "gpui",
+ "language",
+ "newvim_module",
+ "outline",
+ "platform_title_bar",
+ "project",
+ "project_symbols",
+ "serde_json",
+ "settings",
+ "tab_switcher",
+ "theme",
+ "theme_settings",
+ "ui",
  "workspace",
 ]
 
@@ -6644,6 +6701,31 @@ checksum = "9aa2b01e1d916879f73a53d01d1d6cee68adbb31d6d9177a8cfce093cced1d50"
 dependencies = [
  "futures-core",
  "pin-project-lite",
+]
+
+[[package]]
+name = "outline"
+version = "0.1.0"
+dependencies = [
+ "editor",
+ "futures 0.3.34",
+ "fuzzy_nucleo",
+ "gpui",
+ "indoc",
+ "language",
+ "lsp",
+ "menu",
+ "picker",
+ "picker_preview",
+ "project",
+ "rope",
+ "serde_json",
+ "settings",
+ "theme",
+ "ui",
+ "util",
+ "workspace",
+ "zed_actions",
 ]
 
 [[package]]
@@ -7826,6 +7908,31 @@ dependencies = [
  "zeroize",
  "zlog",
  "ztracing",
+]
+
+[[package]]
+name = "project_symbols"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "editor",
+ "futures 0.3.34",
+ "fuzzy",
+ "gpui",
+ "language",
+ "lsp",
+ "ordered-float",
+ "picker",
+ "picker_preview",
+ "project",
+ "release_channel",
+ "semver",
+ "serde_json",
+ "settings",
+ "theme",
+ "theme_settings",
+ "util",
+ "workspace",
 ]
 
 [[package]]
@@ -9776,6 +9883,30 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-io-kit",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "tab_switcher"
+version = "0.1.0"
+dependencies = [
+ "collections",
+ "ctor",
+ "editor",
+ "fuzzy_nucleo",
+ "gpui",
+ "menu",
+ "picker",
+ "project",
+ "schemars",
+ "serde",
+ "serde_json",
+ "settings",
+ "theme",
+ "theme_settings",
+ "ui",
+ "util",
+ "workspace",
+ "zlog",
 ]
 
 [[package]]

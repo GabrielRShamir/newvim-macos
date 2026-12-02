@@ -135,6 +135,11 @@ fn menus() -> Vec<Menu> {
         Menu::new("View").items([
             MenuItem::action("Command Palette…", zed_actions::command_palette::Toggle),
             MenuItem::action("Files", zed_actions::project_panel::Toggle),
+            #[cfg(feature = "workspace-tools")]
+            MenuItem::action(
+                "Project Diagnostics",
+                newvim_workspace_tools::ShowDiagnostics,
+            ),
             #[cfg(feature = "terminal")]
             MenuItem::action("Terminal", terminal_view::terminal_panel::Toggle),
             #[cfg(feature = "previews")]
@@ -167,10 +172,21 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Forward", workspace::GoForward),
             MenuItem::separator(),
             MenuItem::action("Go to Line…", editor::actions::ToggleGoToLine),
+            #[cfg(feature = "workspace-tools")]
+            MenuItem::action("File Outline…", zed_actions::outline::ToggleOutline),
+            #[cfg(feature = "workspace-tools")]
+            MenuItem::action("Go to Project Symbol…", workspace::ToggleProjectSymbols),
+            #[cfg(feature = "workspace-tools")]
+            MenuItem::action("Switch Tab…", newvim_workspace_tools::SwitchTab::default()),
             #[cfg(feature = "org")]
             MenuItem::action("Agenda", newvim_org_ui::Agenda),
             MenuItem::action("Next Tab", workspace::ActivateNextItem::default()),
             MenuItem::action("Previous Tab", workspace::ActivatePreviousItem::default()),
+        ]),
+        #[cfg(feature = "workspace-tools")]
+        Menu::new("Git").items([
+            MenuItem::action("Git Status", newvim_workspace_tools::Status),
+            MenuItem::action("Git Diff", newvim_workspace_tools::Diff),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),

@@ -6368,6 +6368,9 @@ impl Workspace {
             return;
         }
         window.set_window_title(&title);
+        if let Some(item) = &self.titlebar_item {
+            cx.notify(item.entity_id());
+        }
         SystemWindowTabController::update_tab_title(
             cx,
             window.window_handle().window_id(),
