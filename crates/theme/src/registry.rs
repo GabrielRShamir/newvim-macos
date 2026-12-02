@@ -241,6 +241,11 @@ impl ThemeRegistry {
 
     /// Returns the icon theme with the specified name.
     pub fn get_icon_theme(&self, name: &str) -> Result<Arc<IconTheme>, IconThemeNotFoundError> {
+        let name = if name == "Zed (Default)" {
+            DEFAULT_ICON_THEME_NAME
+        } else {
+            name
+        };
         self.state
             .read()
             .icon_themes
@@ -365,5 +370,19 @@ impl ThemeRegistry {
 impl Default for ThemeRegistry {
     fn default() -> Self {
         Self::new(Box::new(()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn old_default_icon_theme_name_resolves_to_current_default() {
+        let registry = ThemeRegistry::default();
+        assert!(Arc::ptr_eq(
+            &registry.get_icon_theme("Zed (Default)").unwrap(),
+            &registry.default_icon_theme().unwrap(),
+        ));
     }
 }

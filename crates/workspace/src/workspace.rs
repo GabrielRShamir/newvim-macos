@@ -8628,7 +8628,7 @@ fn notify_if_database_failed(window: WindowHandle<MultiWorkspace>, cx: &mut Asyn
 impl WorkspaceError for db::FileDbFailure {
     fn primary_message(&self) -> SharedString {
         match self {
-            Self::NewerVersion => "A newer version of Zed changed the database.",
+            Self::NewerVersion => "A newer version of NewVim changed the database.",
             Self::Other => "Failed to load the database file.",
         }
         .into()
@@ -8636,9 +8636,9 @@ impl WorkspaceError for db::FileDbFailure {
 
     fn secondary_message(&self) -> Option<SharedString> {
         match self {
-            Self::NewerVersion => {
-                Some("Update Zed to restore your workspace; until then, nothing is saved.".into())
-            }
+            Self::NewerVersion => Some(
+                "Update NewVim to restore your workspace; until then, nothing is saved.".into(),
+            ),
             Self::Other => None,
         }
     }
@@ -9526,9 +9526,9 @@ pub struct OpenChannelNotesById {
 actions!(
     zed,
     [
-        /// Opens the Zed log file.
+        /// Opens the NewVim log file.
         OpenLog,
-        /// Reveals the Zed log file in the system file manager.
+        /// Reveals the NewVim log file in the system file manager.
         RevealLogInFileManager
     ]
 );
@@ -11370,7 +11370,7 @@ mod tests {
             file_stem: Some("main".to_string()),
             remote_name: Some("nickname".to_string()),
             remote_host: Some("example.com".to_string()),
-            app_name: "Zed",
+            app_name: "NewVim",
             branch: Some("main".to_string()),
         };
 
@@ -11426,7 +11426,7 @@ mod tests {
             file_stem: Some("main".to_string()),
             remote_name: None,
             remote_host: None,
-            app_name: "Zed",
+            app_name: "NewVim",
             branch: None,
         };
 
@@ -11448,14 +11448,14 @@ mod tests {
     fn test_render_window_title_format_renders_new_variables() {
         let context = WindowTitleContext {
             project_name: "project".to_string(),
-            app_name: "Zed",
+            app_name: "NewVim",
             branch: Some("feature/foo".to_string()),
             ..Default::default()
         };
 
         assert_eq!(
             render_window_title_format("${projectName}${separator}${appName}", " — ", &context),
-            "project — Zed"
+            "project — NewVim"
         );
         assert_eq!(
             render_window_title_format("${projectName}${separator}${branch}", " — ", &context),
@@ -11925,7 +11925,7 @@ mod tests {
             });
         });
         cx.executor().run_until_parked();
-        assert_eq!(cx.window_title().as_deref(), Some("Zed — root1, root2"));
+        assert_eq!(cx.window_title().as_deref(), Some("NewVim — root1, root2"));
 
         let item = cx.new(|cx| {
             TestItem::new(cx).with_project_items(&[TestProjectItem::new_in_worktree(
@@ -11942,7 +11942,7 @@ mod tests {
         let expected_file_path = path!("/root1/src/one.txt");
         assert_eq!(
             cx.window_title().as_deref(),
-            Some(format!("Zed — root1, root2 — one — {expected_file_path}").as_str())
+            Some(format!("NewVim — root1, root2 — one — {expected_file_path}").as_str())
         );
     }
 

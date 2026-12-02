@@ -191,9 +191,6 @@ impl WorkspaceError for PortalError {
     }
 
     fn primary_action(&self) -> ErrorAction {
-        ErrorAction::link(
-            "See docs",
-            "https://zed.dev/docs/linux#i-cant-open-any-files",
-        )
+        ErrorAction::link("See docs", "https://flatpak.github.io/xdg-desktop-portal/")
     }
 }

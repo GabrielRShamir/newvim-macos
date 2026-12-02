@@ -90,7 +90,8 @@ impl Component for ButtonLink {
             .gap_6()
             .child(example_group(vec![single_example(
                 "Simple",
-                ButtonLink::new("zed.dev", "https://zed.dev").into_any_element(),
+                ButtonLink::new("NewVim", "https://github.com/GabrielRShamir/newvim-macos")
+                    .into_any_element(),
             )]))
             .into_any_element()
     }

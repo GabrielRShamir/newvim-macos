@@ -70,7 +70,7 @@ pub fn normalize_action_query(input: &str) -> String {
         result.push(normalized_char);
     }
 
-    result
+    display_action_namespace(result)
 }
 
 impl CommandPalette {
@@ -903,7 +903,14 @@ pub fn humanize_action_name(name: &str) -> String {
         }
     }
 
-    result
+    display_action_namespace(result)
+}
+
+fn display_action_namespace(mut name: String) -> String {
+    if name.starts_with("zed:") {
+        name.replace_range(..3, "newvim");
+    }
+    name
 }
 
 impl std::fmt::Debug for Command {
@@ -929,6 +936,10 @@ mod tests {
 
     #[test]
     fn test_humanize_action_name() {
+        assert_eq!(
+            humanize_action_name("zed::OpenSettings"),
+            "newvim: open settings"
+        );
         assert_eq!(
             humanize_action_name("editor::GoToDefinition"),
             "editor: go to definition"
@@ -958,6 +969,10 @@ mod tests {
 
     #[test]
     fn test_normalize_query() {
+        assert_eq!(
+            normalize_action_query("zed::OpenSettings"),
+            "newvim:OpenSettings"
+        );
         assert_eq!(
             normalize_action_query("editor: backspace"),
             "editor: backspace"

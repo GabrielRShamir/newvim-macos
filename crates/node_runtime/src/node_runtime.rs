@@ -162,7 +162,7 @@ impl NodeRuntime {
                 Ok(instance) => {
                     log::log!(
                         log_level,
-                        "using Zed managed Node.js at {} since {}",
+                        "using NewVim managed Node.js at {} since {}",
                         instance.installation_path.display(),
                         why_using_managed
                     );
@@ -176,8 +176,8 @@ impl NodeRuntime {
                     // and/or have shared tracking of when internet is available.
                     Box::new(UnavailableNodeRuntime {
                         error_message: format!(
-                            "failure while downloading and/or installing Zed managed Node.js, \
-                            restart Zed to retry: {}",
+                            "failure while downloading and/or installing NewVim managed Node.js, \
+                            restart NewVim to retry: {}",
                             err
                         )
                         .into(),
@@ -658,7 +658,7 @@ impl ManagedNodeRuntime {
                         true
                     } else {
                         log::warn!(
-                            "Zed managed Node.js binary at {} failed check with output: {:?}",
+                            "NewVim managed Node.js binary at {} failed check with output: {:?}",
                             node_binary.display(),
                             output
                         );
@@ -667,7 +667,7 @@ impl ManagedNodeRuntime {
                 }
                 Err(err) => {
                     log::warn!(
-                        "Zed managed Node.js binary at {} failed check, so re-downloading it. \
+                        "NewVim managed Node.js binary at {} failed check, so re-downloading it. \
                         Error: {}",
                         node_binary.display(),
                         err
@@ -1293,7 +1293,7 @@ async fn npm_command_directory(
     }
 
     // npm checks the local prefix's devEngines even for package queries in some versions.
-    // Pin both the prefix and cwd so Zed's tooling does not inherit a project's requirements.
+    // Pin both the prefix and cwd so NewVim's tooling does not inherit a project's requirements.
     let directory = runtime_directory.join("npm-work");
     fs::create_dir_all(&directory)
         .await
