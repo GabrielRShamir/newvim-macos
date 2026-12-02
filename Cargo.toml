@@ -69,6 +69,7 @@ members = [
     "crates/multi_buffer",
     "crates/net",
     "crates/newvim",
+    "crates/newvim_panes",
     "crates/node_runtime",
     "crates/oauth_callback_server",
     "crates/open_path_prompt",
@@ -132,6 +133,7 @@ publish = false
 edition = "2024"
 
 [workspace.dependencies]
+newvim_panes = { path = "crates/newvim_panes" }
 
 #
 # Workspace member crates

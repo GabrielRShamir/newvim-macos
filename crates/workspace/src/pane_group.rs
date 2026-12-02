@@ -1,3 +1,6 @@
+//! Rendering and settings glue for the split-pane layout.
+//! The layout tree itself (split/remove/resize/swap/navigation) lives in `newvim_panes`.
+
 use crate::{
     AnyActiveCall, AppState, CollaboratorId, FollowerState, Pane, ParticipantLocation, Workspace,
     WorkspaceSettings,
@@ -5,30 +8,40 @@ use crate::{
     pane_group::element::pane_axis,
     workspace_settings::{PaneSplitDirectionHorizontal, PaneSplitDirectionVertical},
 };
-use anyhow::Result;
 use collections::HashMap;
 use gpui::{
-    Along, AnyView, AnyWeakView, Axis, Bounds, Entity, Hsla, IntoElement, MouseButton, Pixels,
-    Point, StyleRefinement, WeakEntity, Window,
+    AnyView, AnyWeakView, Entity, Hsla, IntoElement, MouseButton, StyleRefinement, WeakEntity,
+    Window,
 };
-use parking_lot::Mutex;
 use project::Project;
-use schemars::JsonSchema;
-use serde::Deserialize;
 use settings::Settings;
-use std::sync::Arc;
+use std::{
+    ops::{Deref, DerefMut},
+    sync::Arc,
+};
 use ui::prelude::*;
 
-pub const HANDLE_HITBOX_SIZE: f32 = 4.0;
-const HORIZONTAL_MIN_SIZE: f32 = 80.;
-const VERTICAL_MIN_SIZE: f32 = 100.;
+pub use newvim_panes::{HANDLE_HITBOX_SIZE, SplitDirection, TreeSnapshot};
+use newvim_panes::{HORIZONTAL_MIN_SIZE, VERTICAL_MIN_SIZE};
 
-/// One or many panes, arranged in a horizontal or vertical axis due to a split.
-/// Panes have all their tabs and capabilities preserved, and can be split again or resized.
-/// Single-pane group is a regular pane.
+pub type Member = newvim_panes::Member<Entity<Pane>>;
+pub type PaneAxis = newvim_panes::PaneAxis<Entity<Pane>>;
+
+/// The workspace's center layout: a `newvim_panes` tree of `Pane` entities, plus rendering.
 #[derive(Clone)]
-pub struct PaneGroup {
-    pub root: Member,
+pub struct PaneGroup(newvim_panes::PaneGroup<Entity<Pane>>);
+
+impl Deref for PaneGroup {
+    type Target = newvim_panes::PaneGroup<Entity<Pane>>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for PaneGroup {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
 }
 
 pub struct PaneRenderResult {
@@ -40,160 +53,11 @@ pub struct PaneRenderResult {
 
 impl PaneGroup {
     pub fn with_root(root: Member) -> Self {
-        Self { root }
+        Self(newvim_panes::PaneGroup::with_root(root))
     }
 
     pub fn new(pane: Entity<Pane>) -> Self {
-        Self {
-            root: Member::Pane(pane),
-        }
-    }
-
-    pub fn split(
-        &mut self,
-        old_pane: &Entity<Pane>,
-        new_pane: &Entity<Pane>,
-        direction: SplitDirection,
-    ) {
-        let found = match &mut self.root {
-            Member::Pane(pane) => {
-                if pane == old_pane {
-                    self.root = Member::new_axis(old_pane.clone(), new_pane.clone(), direction);
-                    true
-                } else {
-                    false
-                }
-            }
-            Member::Axis(axis) => axis.split(old_pane, new_pane, direction),
-        };
-
-        // If the pane wasn't found, fall back to splitting the first pane in the tree.
-        if !found {
-            let first_pane = self.root.first_pane();
-            match &mut self.root {
-                Member::Pane(_) => {
-                    self.root = Member::new_axis(first_pane, new_pane.clone(), direction);
-                }
-                Member::Axis(axis) => {
-                    let _ = axis.split(&first_pane, new_pane, direction);
-                }
-            }
-        }
-    }
-
-    pub fn bounding_box_for_pane(&self, pane: &Entity<Pane>) -> Option<Bounds<Pixels>> {
-        match &self.root {
-            Member::Pane(_) => None,
-            Member::Axis(axis) => axis.bounding_box_for_pane(pane),
-        }
-    }
-
-    pub fn full_height_column_count(&self) -> usize {
-        self.root.full_height_column_count()
-    }
-
-    pub fn pane_at_pixel_position(&self, coordinate: Point<Pixels>) -> Option<&Entity<Pane>> {
-        match &self.root {
-            Member::Pane(pane) => Some(pane),
-            Member::Axis(axis) => axis.pane_at_pixel_position(coordinate),
-        }
-    }
-
-    /// Moves active pane to span the entire border in the given direction,
-    /// similar to Vim ctrl+w shift-[hjkl] motion.
-    ///
-    /// Returns:
-    /// - Ok(true) if it found and moved a pane
-    /// - Ok(false) if it found but did not move the pane
-    /// - Err(_) if it did not find the pane
-    pub fn move_to_border(
-        &mut self,
-        active_pane: &Entity<Pane>,
-        direction: SplitDirection,
-    ) -> Result<bool> {
-        if let Some(pane) = self.find_pane_at_border(direction)
-            && pane == active_pane
-        {
-            return Ok(false);
-        }
-
-        if !self.remove(active_pane)? {
-            return Ok(false);
-        }
-
-        if let Member::Axis(root) = &mut self.root
-            && direction.axis() == root.axis
-        {
-            let idx = if direction.increasing() {
-                root.members.len()
-            } else {
-                0
-            };
-            root.insert_pane(idx, active_pane);
-            return Ok(true);
-        }
-
-        let members = if direction.increasing() {
-            vec![self.root.clone(), Member::Pane(active_pane.clone())]
-        } else {
-            vec![Member::Pane(active_pane.clone()), self.root.clone()]
-        };
-        self.root = Member::Axis(PaneAxis::new(direction.axis(), members));
-        Ok(true)
-    }
-
-    fn find_pane_at_border(&self, direction: SplitDirection) -> Option<&Entity<Pane>> {
-        match &self.root {
-            Member::Pane(pane) => Some(pane),
-            Member::Axis(axis) => axis.find_pane_at_border(direction),
-        }
-    }
-
-    /// Returns:
-    /// - Ok(true) if it found and removed a pane
-    /// - Ok(false) if it found but did not remove the pane
-    /// - Err(_) if it did not find the pane
-    pub fn remove(&mut self, pane: &Entity<Pane>) -> Result<bool> {
-        match &mut self.root {
-            Member::Pane(_) => Ok(false),
-            Member::Axis(axis) => {
-                if let Some(last_pane) = axis.remove(pane)? {
-                    self.root = last_pane;
-                }
-                Ok(true)
-            }
-        }
-    }
-
-    pub fn resize(
-        &mut self,
-        pane: &Entity<Pane>,
-        direction: Axis,
-        amount: Pixels,
-        bounds: &Bounds<Pixels>,
-    ) {
-        match &mut self.root {
-            Member::Pane(_) => {}
-            Member::Axis(axis) => {
-                let _ = axis.resize(pane, direction, amount, bounds);
-            }
-        };
-    }
-
-    pub fn reset_pane_sizes(&mut self) {
-        match &mut self.root {
-            Member::Pane(_) => {}
-            Member::Axis(axis) => {
-                axis.reset_pane_sizes();
-            }
-        };
-    }
-
-    pub fn swap(&mut self, from: &Entity<Pane>, to: &Entity<Pane>) {
-        match &mut self.root {
-            Member::Pane(_) => {}
-            Member::Axis(axis) => axis.swap(from, to),
-        };
+        Self(newvim_panes::PaneGroup::new(pane))
     }
 
     pub fn render(
@@ -204,73 +68,40 @@ impl PaneGroup {
         window: &mut Window,
         cx: &mut App,
     ) -> impl IntoElement {
-        self.root
-            .render(0, zoomed, maximized, render_cx, window, cx)
-            .element
+        render_member(&self.root, 0, zoomed, maximized, render_cx, window, cx).element
     }
 
-    pub fn panes(&self) -> Vec<&Entity<Pane>> {
-        let mut panes = Vec::new();
-        self.root.collect_panes(&mut panes);
-        panes
-    }
-
-    pub fn first_pane(&self) -> Entity<Pane> {
-        self.root.first_pane()
-    }
-
-    pub fn last_pane(&self) -> Entity<Pane> {
-        self.root.last_pane()
-    }
-
+    /// The pane next to `active_pane` in `direction`, aligned with its text cursor if visible.
     pub fn find_pane_in_direction(
-        &mut self,
+        &self,
         active_pane: &Entity<Pane>,
         direction: SplitDirection,
         cx: &App,
     ) -> Option<&Entity<Pane>> {
-        let bounding_box = self.bounding_box_for_pane(active_pane)?;
         let cursor = active_pane.read(cx).pixel_position_of_cursor(cx);
-        let center = match cursor {
-            Some(cursor) if bounding_box.contains(&cursor) => cursor,
-            _ => bounding_box.center(),
-        };
-
-        let distance_to_next = crate::HANDLE_HITBOX_SIZE;
-
-        let target = match direction {
-            SplitDirection::Left => {
-                Point::new(bounding_box.left() - distance_to_next.into(), center.y)
-            }
-            SplitDirection::Right => {
-                Point::new(bounding_box.right() + distance_to_next.into(), center.y)
-            }
-            SplitDirection::Up => {
-                Point::new(center.x, bounding_box.top() - distance_to_next.into())
-            }
-            SplitDirection::Down => {
-                Point::new(center.x, bounding_box.bottom() + distance_to_next.into())
-            }
-        };
-        self.pane_at_pixel_position(target)
-    }
-
-    pub fn invert_axies(&mut self) {
-        self.root.invert_pane_axies();
+        self.0
+            .find_pane_in_direction(active_pane, direction, cursor)
     }
 }
 
-#[derive(Debug, Clone)]
-pub enum Member {
-    Axis(PaneAxis),
-    Pane(Entity<Pane>),
+/// `SplitDirection` defaults that come from the user's settings.
+pub trait SplitDirectionSettings {
+    fn vertical(cx: &mut App) -> SplitDirection;
+    fn horizontal(cx: &mut App) -> SplitDirection;
 }
 
-impl Member {
-    fn full_height_column_count(&self) -> usize {
-        match self {
-            Member::Pane(_) => 1,
-            Member::Axis(axis) => axis.full_height_column_count(),
+impl SplitDirectionSettings for SplitDirection {
+    fn vertical(cx: &mut App) -> SplitDirection {
+        match WorkspaceSettings::get_global(cx).pane_split_direction_vertical {
+            PaneSplitDirectionVertical::Left => SplitDirection::Left,
+            PaneSplitDirectionVertical::Right => SplitDirection::Right,
+        }
+    }
+
+    fn horizontal(cx: &mut App) -> SplitDirection {
+        match WorkspaceSettings::get_global(cx).pane_split_direction_horizontal {
+            PaneSplitDirectionHorizontal::Down => SplitDirection::Down,
+            PaneSplitDirectionHorizontal::Up => SplitDirection::Up,
         }
     }
 }
@@ -452,50 +283,28 @@ impl PaneLeaderDecorator for PaneRenderContext<'_> {
     }
 }
 
-impl Member {
-    fn new_axis(old_pane: Entity<Pane>, new_pane: Entity<Pane>, direction: SplitDirection) -> Self {
-        use Axis::*;
-        use SplitDirection::*;
+pub(crate) fn render_member(
+    member: &Member,
+    basis: usize,
+    zoomed: Option<&AnyWeakView>,
+    maximized: Option<&WeakEntity<Pane>>,
+    render_cx: &dyn PaneLeaderDecorator,
+    window: &mut Window,
+    cx: &mut App,
+) -> PaneRenderResult {
+    match member {
+        Member::Pane(pane) => {
+            if zoomed == Some(&pane.downgrade().into()) {
+                return PaneRenderResult {
+                    element: div().into_any(),
+                    contains_active_pane: false,
+                    #[cfg(any(test, feature = "test-support"))]
+                    decorated_pane_ix: None,
+                };
+            }
 
-        let axis = match direction {
-            Up | Down => Vertical,
-            Left | Right => Horizontal,
-        };
-
-        let members = match direction {
-            Up | Left => vec![Member::Pane(new_pane), Member::Pane(old_pane)],
-            Down | Right => vec![Member::Pane(old_pane), Member::Pane(new_pane)],
-        };
-
-        Member::Axis(PaneAxis::new(axis, members))
-    }
-
-    fn first_pane(&self) -> Entity<Pane> {
-        match self {
-            Member::Axis(axis) => axis.members[0].first_pane(),
-            Member::Pane(pane) => pane.clone(),
-        }
-    }
-
-    fn last_pane(&self) -> Entity<Pane> {
-        match self {
-            Member::Axis(axis) => axis.members.last().unwrap().last_pane(),
-            Member::Pane(pane) => pane.clone(),
-        }
-    }
-
-    pub fn render(
-        &self,
-        basis: usize,
-        zoomed: Option<&AnyWeakView>,
-        maximized: Option<&WeakEntity<Pane>>,
-        render_cx: &dyn PaneLeaderDecorator,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> PaneRenderResult {
-        match self {
-            Member::Pane(pane) => {
-                if zoomed == Some(&pane.downgrade().into()) {
+            let is_maximized = if let Some(maximized) = maximized {
+                if maximized.upgrade().as_ref() != Some(pane) {
                     return PaneRenderResult {
                         element: div().into_any(),
                         contains_active_pane: false,
@@ -503,570 +312,143 @@ impl Member {
                         decorated_pane_ix: None,
                     };
                 }
-
-                let is_maximized = if let Some(maximized) = maximized {
-                    if maximized.upgrade().as_ref() != Some(pane) {
-                        return PaneRenderResult {
-                            element: div().into_any(),
-                            contains_active_pane: false,
-                            #[cfg(any(test, feature = "test-support"))]
-                            decorated_pane_ix: None,
-                        };
-                    }
-                    true
-                } else {
-                    false
-                };
-
-                let decoration = render_cx.decorate(pane, cx);
-                let is_active = pane == render_cx.active_pane();
-
-                let pane = div()
-                    .relative()
-                    .size_full()
-                    .when(is_maximized, |this| {
-                        this.bg(cx.theme().colors().background)
-                            .border_1()
-                            .border_color(cx.theme().colors().border)
-                            .shadow_lg()
-                            .overflow_hidden()
-                    })
-                    .child(
-                        AnyView::from(pane.clone())
-                            .cached(StyleRefinement::default().v_flex().size_full()),
-                    )
-                    .when_some(decoration.border, |this, color| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .size_full()
-                                .left_0()
-                                .top_0()
-                                .border_2()
-                                .border_color(color),
-                        )
-                    })
-                    .children(decoration.status_box);
-
-                PaneRenderResult {
-                    element: div()
-                        .relative()
-                        .flex_1()
-                        .size_full()
-                        .when(is_maximized, |this| this.p_2())
-                        .child(pane)
-                        .into_any(),
-                    contains_active_pane: is_active,
-                    #[cfg(any(test, feature = "test-support"))]
-                    decorated_pane_ix: None,
-                }
-            }
-            Member::Axis(axis) => axis.render(basis + 1, zoomed, maximized, render_cx, window, cx),
-        }
-    }
-
-    pub fn contains_pane(&self, needle: &Entity<Pane>) -> bool {
-        match self {
-            Member::Pane(pane) => pane == needle,
-            Member::Axis(axis) => axis
-                .members
-                .iter()
-                .any(|member| member.contains_pane(needle)),
-        }
-    }
-
-    fn collect_panes<'a>(&'a self, panes: &mut Vec<&'a Entity<Pane>>) {
-        match self {
-            Member::Axis(axis) => {
-                for member in &axis.members {
-                    member.collect_panes(panes);
-                }
-            }
-            Member::Pane(pane) => panes.push(pane),
-        }
-    }
-
-    fn invert_pane_axies(&mut self) {
-        match self {
-            Self::Axis(axis) => {
-                axis.axis = axis.axis.invert();
-                for member in axis.members.iter_mut() {
-                    member.invert_pane_axies();
-                }
-            }
-            Self::Pane(_) => {}
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct PaneAxis {
-    pub axis: Axis,
-    pub members: Vec<Member>,
-    pub flexes: Arc<Mutex<Vec<f32>>>,
-    pub bounding_boxes: Arc<Mutex<Vec<Option<Bounds<Pixels>>>>>,
-}
-
-impl PaneAxis {
-    pub fn new(axis: Axis, members: Vec<Member>) -> Self {
-        let flexes = Arc::new(Mutex::new(vec![1.; members.len()]));
-        let bounding_boxes = Arc::new(Mutex::new(vec![None; members.len()]));
-        Self {
-            axis,
-            members,
-            flexes,
-            bounding_boxes,
-        }
-    }
-
-    pub fn load(axis: Axis, members: Vec<Member>, flexes: Option<Vec<f32>>) -> Self {
-        let mut flexes = flexes.unwrap_or_else(|| vec![1.; members.len()]);
-        if flexes.len() != members.len()
-            || (flexes.iter().copied().sum::<f32>() - flexes.len() as f32).abs() >= 0.001
-        {
-            flexes = vec![1.; members.len()];
-        }
-
-        let flexes = Arc::new(Mutex::new(flexes));
-        let bounding_boxes = Arc::new(Mutex::new(vec![None; members.len()]));
-        Self {
-            axis,
-            members,
-            flexes,
-            bounding_boxes,
-        }
-    }
-
-    fn split(
-        &mut self,
-        old_pane: &Entity<Pane>,
-        new_pane: &Entity<Pane>,
-        direction: SplitDirection,
-    ) -> bool {
-        for (mut idx, member) in self.members.iter_mut().enumerate() {
-            match member {
-                Member::Axis(axis) => {
-                    if axis.split(old_pane, new_pane, direction) {
-                        return true;
-                    }
-                }
-                Member::Pane(pane) => {
-                    if pane == old_pane {
-                        if direction.axis() == self.axis {
-                            if direction.increasing() {
-                                idx += 1;
-                            }
-                            self.insert_pane(idx, new_pane);
-                        } else {
-                            *member =
-                                Member::new_axis(old_pane.clone(), new_pane.clone(), direction);
-                        }
-                        return true;
-                    }
-                }
-            }
-        }
-        false
-    }
-
-    fn insert_pane(&mut self, idx: usize, new_pane: &Entity<Pane>) {
-        self.members.insert(idx, Member::Pane(new_pane.clone()));
-        *self.flexes.lock() = vec![1.; self.members.len()];
-    }
-
-    fn find_pane_at_border(&self, direction: SplitDirection) -> Option<&Entity<Pane>> {
-        if self.axis != direction.axis() {
-            return None;
-        }
-        let member = if direction.increasing() {
-            self.members.last()
-        } else {
-            self.members.first()
-        };
-        member.and_then(|e| match e {
-            Member::Pane(pane) => Some(pane),
-            Member::Axis(_) => None,
-        })
-    }
-
-    fn remove(&mut self, pane_to_remove: &Entity<Pane>) -> Result<Option<Member>> {
-        let mut found_pane = false;
-        let mut remove_member = None;
-        for (idx, member) in self.members.iter_mut().enumerate() {
-            match member {
-                Member::Axis(axis) => {
-                    if let Ok(last_pane) = axis.remove(pane_to_remove) {
-                        if let Some(last_pane) = last_pane {
-                            *member = last_pane;
-                        }
-                        found_pane = true;
-                        break;
-                    }
-                }
-                Member::Pane(pane) => {
-                    if pane == pane_to_remove {
-                        found_pane = true;
-                        remove_member = Some(idx);
-                        break;
-                    }
-                }
-            }
-        }
-
-        if found_pane {
-            if let Some(idx) = remove_member {
-                self.members.remove(idx);
-                *self.flexes.lock() = vec![1.; self.members.len()];
-            }
-
-            if self.members.len() == 1 {
-                let result = self.members.pop();
-                *self.flexes.lock() = vec![1.; self.members.len()];
-                Ok(result)
+                true
             } else {
-                Ok(None)
-            }
-        } else {
-            anyhow::bail!("Pane not found");
-        }
-    }
-
-    fn reset_pane_sizes(&self) {
-        *self.flexes.lock() = vec![1.; self.members.len()];
-        for member in self.members.iter() {
-            if let Member::Axis(axis) = member {
-                axis.reset_pane_sizes();
-            }
-        }
-    }
-
-    fn resize(
-        &mut self,
-        pane: &Entity<Pane>,
-        axis: Axis,
-        amount: Pixels,
-        bounds: &Bounds<Pixels>,
-    ) -> Option<bool> {
-        let container_size = self
-            .bounding_boxes
-            .lock()
-            .iter()
-            .filter_map(|e| *e)
-            .reduce(|acc, e| acc.union(&e))
-            .unwrap_or(*bounds)
-            .size;
-
-        let found_pane = self
-            .members
-            .iter()
-            .any(|member| matches!(member, Member::Pane(p) if p == pane));
-
-        if found_pane && self.axis != axis {
-            return Some(false); // pane found but this is not the correct axis direction
-        }
-        let mut found_axis_index: Option<usize> = None;
-        if !found_pane {
-            for (i, pa) in self.members.iter_mut().enumerate() {
-                if let Member::Axis(pa) = pa
-                    && let Some(done) = pa.resize(pane, axis, amount, bounds)
-                {
-                    if done {
-                        return Some(true); // pane found and operations already done
-                    } else if self.axis != axis {
-                        return Some(false); // pane found but this is not the correct axis direction
-                    } else {
-                        found_axis_index = Some(i); // pane found and this is correct direction
-                    }
-                }
-            }
-            found_axis_index?; // no pane found
-        }
-
-        let min_size = match axis {
-            Axis::Horizontal => px(HORIZONTAL_MIN_SIZE),
-            Axis::Vertical => px(VERTICAL_MIN_SIZE),
-        };
-        let mut flexes = self.flexes.lock();
-
-        let ix = if found_pane {
-            self.members.iter().position(|m| {
-                if let Member::Pane(p) = m {
-                    p == pane
-                } else {
-                    false
-                }
-            })
-        } else {
-            found_axis_index
-        };
-
-        if ix.is_none() {
-            return Some(true);
-        }
-
-        let ix = ix.unwrap_or(0);
-
-        let size = move |ix, flexes: &[f32]| {
-            container_size.along(axis) * (flexes[ix] / flexes.len() as f32)
-        };
-
-        // Don't allow resizing to less than the minimum size, if elements are already too small
-        if min_size - px(1.) > size(ix, flexes.as_slice()) {
-            return Some(true);
-        }
-
-        let flex_changes = |pixel_dx, target_ix, next: isize, flexes: &[f32]| {
-            let flex_change = flexes.len() as f32 * pixel_dx / container_size.along(axis);
-            let current_target_flex = flexes[target_ix] + flex_change;
-            let next_target_flex = flexes[(target_ix as isize + next) as usize] - flex_change;
-            (current_target_flex, next_target_flex)
-        };
-
-        let apply_changes =
-            |current_ix: usize, proposed_current_pixel_change: Pixels, flexes: &mut [f32]| {
-                let next_target_size = Pixels::max(
-                    size(current_ix + 1, flexes) - proposed_current_pixel_change,
-                    min_size,
-                );
-                let current_target_size = Pixels::max(
-                    size(current_ix, flexes) + size(current_ix + 1, flexes) - next_target_size,
-                    min_size,
-                );
-
-                let current_pixel_change = current_target_size - size(current_ix, flexes);
-
-                let (current_target_flex, next_target_flex) =
-                    flex_changes(current_pixel_change, current_ix, 1, flexes);
-
-                flexes[current_ix] = current_target_flex;
-                flexes[current_ix + 1] = next_target_flex;
+                false
             };
 
-        if ix + 1 == flexes.len() {
-            apply_changes(ix - 1, -1.0 * amount, flexes.as_mut_slice());
-        } else {
-            apply_changes(ix, amount, flexes.as_mut_slice());
+            let decoration = render_cx.decorate(pane, cx);
+            let is_active = pane == render_cx.active_pane();
+
+            let pane = div()
+                .relative()
+                .size_full()
+                .when(is_maximized, |this| {
+                    this.bg(cx.theme().colors().background)
+                        .border_1()
+                        .border_color(cx.theme().colors().border)
+                        .shadow_lg()
+                        .overflow_hidden()
+                })
+                .child(
+                    AnyView::from(pane.clone())
+                        .cached(StyleRefinement::default().v_flex().size_full()),
+                )
+                .when_some(decoration.border, |this, color| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .size_full()
+                            .left_0()
+                            .top_0()
+                            .border_2()
+                            .border_color(color),
+                    )
+                })
+                .children(decoration.status_box);
+
+            PaneRenderResult {
+                element: div()
+                    .relative()
+                    .flex_1()
+                    .size_full()
+                    .when(is_maximized, |this| this.p_2())
+                    .child(pane)
+                    .into_any(),
+                contains_active_pane: is_active,
+                #[cfg(any(test, feature = "test-support"))]
+                decorated_pane_ix: None,
+            }
         }
-        Some(true)
+        Member::Axis(axis) => {
+            render_axis(axis, basis + 1, zoomed, maximized, render_cx, window, cx)
+        }
+    }
+}
+
+fn render_axis(
+    axis: &PaneAxis,
+    basis: usize,
+    zoomed: Option<&AnyWeakView>,
+    maximized: Option<&WeakEntity<Pane>>,
+    render_cx: &dyn PaneLeaderDecorator,
+    window: &mut Window,
+    cx: &mut App,
+) -> PaneRenderResult {
+    if let Some(maximized) = maximized {
+        if let Some(maximized_pane) = maximized.upgrade() {
+            for member in &axis.members {
+                if member.contains_pane(&maximized_pane) {
+                    return render_member(
+                        member,
+                        basis,
+                        zoomed,
+                        Some(maximized),
+                        render_cx,
+                        window,
+                        cx,
+                    );
+                }
+            }
+        }
     }
 
-    fn swap(&mut self, from: &Entity<Pane>, to: &Entity<Pane>) {
-        for member in self.members.iter_mut() {
+    debug_assert!(axis.members.len() == axis.flexes.lock().len());
+    let mut active_pane_ix = None;
+    let mut contains_active_pane = false;
+    let mut is_leaf_pane = vec![false; axis.members.len()];
+
+    let rendered_children = axis
+        .members
+        .iter()
+        .enumerate()
+        .map(|(ix, member)| {
             match member {
-                Member::Axis(axis) => axis.swap(from, to),
                 Member::Pane(pane) => {
-                    if pane == from {
-                        *member = Member::Pane(to.clone());
-                    } else if pane == to {
-                        *member = Member::Pane(from.clone())
+                    is_leaf_pane[ix] = true;
+                    if pane == render_cx.active_pane() {
+                        active_pane_ix = pane.read(cx).has_focus(window, cx).then_some(ix);
+                        contains_active_pane = true;
                     }
+                }
+                Member::Axis(_) => {
+                    is_leaf_pane[ix] = false;
                 }
             }
-        }
-    }
 
-    fn bounding_box_for_pane(&self, pane: &Entity<Pane>) -> Option<Bounds<Pixels>> {
-        debug_assert!(self.members.len() == self.bounding_boxes.lock().len());
-
-        for (idx, member) in self.members.iter().enumerate() {
-            match member {
-                Member::Pane(found) => {
-                    if pane == found {
-                        return self.bounding_boxes.lock()[idx];
-                    }
-                }
-                Member::Axis(axis) => {
-                    if let Some(rect) = axis.bounding_box_for_pane(pane) {
-                        return Some(rect);
-                    }
-                }
+            let result = render_member(
+                member,
+                (basis + ix) * 10,
+                zoomed,
+                None,
+                render_cx,
+                window,
+                cx,
+            );
+            if result.contains_active_pane {
+                contains_active_pane = true;
             }
-        }
-        None
-    }
+            result.element.into_any_element()
+        })
+        .collect::<Vec<_>>();
 
-    fn pane_at_pixel_position(&self, coordinate: Point<Pixels>) -> Option<&Entity<Pane>> {
-        debug_assert!(self.members.len() == self.bounding_boxes.lock().len());
+    let element = pane_axis(
+        axis.axis,
+        basis,
+        axis.flexes.clone(),
+        axis.bounding_boxes.clone(),
+        render_cx.workspace().clone(),
+    )
+    .with_is_leaf_pane_mask(is_leaf_pane)
+    .children(rendered_children)
+    .with_active_pane(active_pane_ix)
+    .into_any_element();
 
-        let bounding_boxes = self.bounding_boxes.lock();
-
-        for (idx, member) in self.members.iter().enumerate() {
-            if let Some(coordinates) = bounding_boxes[idx]
-                && coordinates.contains(&coordinate)
-            {
-                return match member {
-                    Member::Pane(found) => Some(found),
-                    Member::Axis(axis) => axis.pane_at_pixel_position(coordinate),
-                };
-            }
-        }
-        None
-    }
-
-    fn full_height_column_count(&self) -> usize {
-        match self.axis {
-            Axis::Horizontal => self
-                .members
-                .iter()
-                .map(Member::full_height_column_count)
-                .sum::<usize>()
-                .max(1),
-            Axis::Vertical => self
-                .members
-                .iter()
-                .map(Member::full_height_column_count)
-                .max()
-                .unwrap_or(1),
-        }
-    }
-
-    fn render(
-        &self,
-        basis: usize,
-        zoomed: Option<&AnyWeakView>,
-        maximized: Option<&WeakEntity<Pane>>,
-        render_cx: &dyn PaneLeaderDecorator,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> PaneRenderResult {
-        if let Some(maximized) = maximized {
-            if let Some(maximized_pane) = maximized.upgrade() {
-                for member in &self.members {
-                    if member.contains_pane(&maximized_pane) {
-                        return member.render(
-                            basis,
-                            zoomed,
-                            Some(maximized),
-                            render_cx,
-                            window,
-                            cx,
-                        );
-                    }
-                }
-            }
-        }
-
-        debug_assert!(self.members.len() == self.flexes.lock().len());
-        let mut active_pane_ix = None;
-        let mut contains_active_pane = false;
-        let mut is_leaf_pane = vec![false; self.members.len()];
-
-        let rendered_children = self
-            .members
-            .iter()
-            .enumerate()
-            .map(|(ix, member)| {
-                match member {
-                    Member::Pane(pane) => {
-                        is_leaf_pane[ix] = true;
-                        if pane == render_cx.active_pane() {
-                            active_pane_ix = pane.read(cx).has_focus(window, cx).then_some(ix);
-                            contains_active_pane = true;
-                        }
-                    }
-                    Member::Axis(_) => {
-                        is_leaf_pane[ix] = false;
-                    }
-                }
-
-                let result = member.render((basis + ix) * 10, zoomed, None, render_cx, window, cx);
-                if result.contains_active_pane {
-                    contains_active_pane = true;
-                }
-                result.element.into_any_element()
-            })
-            .collect::<Vec<_>>();
-
-        let element = pane_axis(
-            self.axis,
-            basis,
-            self.flexes.clone(),
-            self.bounding_boxes.clone(),
-            render_cx.workspace().clone(),
-        )
-        .with_is_leaf_pane_mask(is_leaf_pane)
-        .children(rendered_children)
-        .with_active_pane(active_pane_ix)
-        .into_any_element();
-
-        PaneRenderResult {
-            element,
-            contains_active_pane,
-            #[cfg(any(test, feature = "test-support"))]
-            decorated_pane_ix: active_pane_ix,
-        }
-    }
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum SplitDirection {
-    Up,
-    Down,
-    Left,
-    Right,
-}
-
-impl std::fmt::Display for SplitDirection {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SplitDirection::Up => write!(f, "up"),
-            SplitDirection::Down => write!(f, "down"),
-            SplitDirection::Left => write!(f, "left"),
-            SplitDirection::Right => write!(f, "right"),
-        }
-    }
-}
-
-impl SplitDirection {
-    pub fn all() -> [Self; 4] {
-        [Self::Up, Self::Down, Self::Left, Self::Right]
-    }
-
-    pub fn vertical(cx: &mut App) -> Self {
-        match WorkspaceSettings::get_global(cx).pane_split_direction_vertical {
-            PaneSplitDirectionVertical::Left => SplitDirection::Left,
-            PaneSplitDirectionVertical::Right => SplitDirection::Right,
-        }
-    }
-
-    pub fn horizontal(cx: &mut App) -> Self {
-        match WorkspaceSettings::get_global(cx).pane_split_direction_horizontal {
-            PaneSplitDirectionHorizontal::Down => SplitDirection::Down,
-            PaneSplitDirectionHorizontal::Up => SplitDirection::Up,
-        }
-    }
-
-    pub fn edge(&self, rect: Bounds<Pixels>) -> Pixels {
-        match self {
-            Self::Up => rect.origin.y,
-            Self::Down => rect.bottom_left().y,
-            Self::Left => rect.bottom_left().x,
-            Self::Right => rect.bottom_right().x,
-        }
-    }
-
-    pub fn axis(&self) -> Axis {
-        match self {
-            Self::Up | Self::Down => Axis::Vertical,
-            Self::Left | Self::Right => Axis::Horizontal,
-        }
-    }
-
-    pub fn increasing(&self) -> bool {
-        match self {
-            Self::Left | Self::Up => false,
-            Self::Down | Self::Right => true,
-        }
-    }
-
-    pub fn opposite(&self) -> SplitDirection {
-        match self {
-            Self::Down => Self::Up,
-            Self::Up => Self::Down,
-            Self::Left => Self::Right,
-            Self::Right => Self::Left,
-        }
+    PaneRenderResult {
+        element,
+        contains_active_pane,
+        #[cfg(any(test, feature = "test-support"))]
+        decorated_pane_ix: active_pane_ix,
     }
 }
 

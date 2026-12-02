@@ -84,7 +84,7 @@ use notifications::{
 pub use pane::*;
 pub use pane_group::{
     ActivePaneDecorator, HANDLE_HITBOX_SIZE, Member, PaneAxis, PaneGroup, PaneRenderContext,
-    SplitDirection,
+    SplitDirection, SplitDirectionSettings,
 };
 pub use persistence::{
     RecentWorkspace, WorkspaceDb, dedupe_recent_workspaces, delete_unloaded_items,
@@ -16367,7 +16367,8 @@ mod tests {
         window: &mut Window,
         cx: &mut App,
     ) -> pane_group::PaneRenderResult {
-        workspace.center.root.render(
+        pane_group::render_member(
+            &workspace.center.root,
             0,
             None,
             None,
