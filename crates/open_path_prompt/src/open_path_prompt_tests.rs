@@ -6,13 +6,13 @@ use std::{
 use fuzzy::{StringMatch, StringMatchCandidate};
 use gpui::{AppContext, Entity, KeyBinding, PathPromptOptions, TestAppContext, VisualTestContext};
 use picker::{Picker, PickerDelegate};
-use project::{DirectoryLister, DisableAiSettings, Project};
+use project::{DirectoryLister, Project};
 use serde_json::json;
-use settings::{Settings, SettingsStore};
+use settings::SettingsStore;
 use util::{path, paths::PathStyle};
 use workspace::{
-    AppState, MultiWorkspace, OpenOptions, OpenPathPromptMode, Workspace, item::test::TestItem,
-    prompt_for_open_path_and_open,
+    AppState, MultiWorkspace, MultiWorkspaceEnabled, OpenOptions, OpenPathPromptMode, Workspace,
+    item::test::TestItem, prompt_for_open_path_and_open,
 };
 
 use crate::{CandidateInfo, DirectoryState, OpenPathDelegate, OpenPathPrompt};
@@ -612,7 +612,7 @@ async fn test_open_file_selections_preserve_workspace_and_dirty_items(cx: &mut T
         (path!("/root"), false),
         (path!("/root"), true),
     ] {
-        cx.update(|cx| DisableAiSettings::override_global(DisableAiSettings { disable_ai }, cx));
+        cx.update(|cx| cx.set_global(MultiWorkspaceEnabled(!disable_ai)));
         let project = Project::test(app_state.fs.clone(), [root.as_ref()], cx).await;
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project.clone(), window, cx));
@@ -702,7 +702,7 @@ async fn test_open_project_stays_in_window(cx: &mut TestAppContext) {
         ),
         (vec![PathBuf::from(path!("/other"))], true),
     ] {
-        cx.update(|cx| DisableAiSettings::override_global(DisableAiSettings { disable_ai }, cx));
+        cx.update(|cx| cx.set_global(MultiWorkspaceEnabled(!disable_ai)));
         let project = Project::test(app_state.fs.clone(), [path!("/root").as_ref()], cx).await;
         let (multi_workspace, cx) =
             cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
