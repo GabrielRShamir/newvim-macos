@@ -51,6 +51,7 @@ macro_rules! concat_sections {
 
 pub(crate) fn settings_data(cx: &App) -> Vec<SettingsPage> {
     vec![
+        essentials_page(),
         general_page(cx),
         appearance_page(),
         keymap_page(),
@@ -65,6 +66,52 @@ pub(crate) fn settings_data(cx: &App) -> Vec<SettingsPage> {
         network_page(),
         developer_page(),
     ]
+}
+
+pub(crate) const ESSENTIALS: &str = "Essentials";
+
+fn essentials_page() -> SettingsPage {
+    let mut items = Vec::new();
+    for (title, page, fields) in [
+        (
+            "Appearance",
+            appearance_page(),
+            &["theme$", "buffer_font_size", "ui_font_size"][..],
+        ),
+        (
+            "Key Bindings",
+            keymap_page(),
+            &["base_keymap", "vim_mode", "helix_mode"][..],
+        ),
+        (
+            "Editing",
+            editor_page(),
+            &["autosave$", "relative_line_numbers"][..],
+        ),
+    ] {
+        items.push(SettingsPageItem::SectionHeader(title));
+        items.extend(page.items.into_vec().into_iter().filter_map(|mut item| {
+            let setting = match &mut item {
+                SettingsPageItem::SettingItem(setting) => setting,
+                SettingsPageItem::DynamicItem(item) => &mut item.discriminant,
+                _ => return None,
+            };
+            let path = setting.field.json_path()?;
+            if !fields.contains(&path) {
+                return None;
+            }
+            match path {
+                "buffer_font_size" => setting.title = "Editor Font Size",
+                "ui_font_size" => setting.title = "Interface Font Size",
+                _ => {}
+            }
+            Some(item)
+        }));
+    }
+    SettingsPage {
+        title: ESSENTIALS,
+        items: items.into_boxed_slice(),
+    }
 }
 
 fn developer_page() -> SettingsPage {

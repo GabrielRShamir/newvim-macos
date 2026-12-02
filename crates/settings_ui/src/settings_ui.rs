@@ -2176,6 +2176,10 @@ impl SettingsWindow {
         // where many settings are filtered out, using the logic in filter_matches_to_file
         // we could only search relevant items based on the current file
         for (page_index, page) in self.pages.iter().enumerate() {
+            // Essentials repeats controls already indexed on their original pages.
+            if page.title == page_data::ESSENTIALS {
+                continue;
+            }
             let mut header_index = 0;
             let mut header_str = "";
             for (item_index, item) in page.items.iter().enumerate() {
@@ -4854,6 +4858,18 @@ pub mod test {
                 .into_iter()
                 .find_map(|window| window.downcast::<SettingsWindow>())
                 .expect("OpenSettings should open the settings window")
+        });
+
+        cx.update(|cx| {
+            let settings = settings_window.read(cx).unwrap();
+            assert_eq!(settings.current_page().title, page_data::ESSENTIALS);
+            assert_eq!(
+                settings
+                    .visible_page_items()
+                    .filter(|(_, item)| item.header_text().is_none())
+                    .count(),
+                8,
+            );
         });
 
         cx.dispatch_action(*settings_window, workspace::CloseWindow);
