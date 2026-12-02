@@ -1,0 +1,9 @@
+// snippets.json applies to every language; name a file after a language (rust.json) to
+// scope it. Same format as VS Code snippets: $1, $2 are tab stops, ${1:text} has a default.
+{
+  "TODO note": {
+    "prefix": "todo",
+    "body": "TODO(${1:who}): $0",
+    "description": "A TODO comment body"
+  }
+}

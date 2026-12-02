@@ -1,0 +1,9 @@
+// Key bindings, in the same format as keymap.json. "context" picks where they apply.
+[
+  {
+    "context": "Editor",
+    "bindings": {
+      "ctrl-alt-s": "editor::SortLinesCaseSensitive"
+    }
+  }
+]
