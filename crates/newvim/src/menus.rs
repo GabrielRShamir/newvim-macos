@@ -141,6 +141,8 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Forward", workspace::GoForward),
             MenuItem::separator(),
             MenuItem::action("Go to Line…", editor::actions::ToggleGoToLine),
+            #[cfg(feature = "org")]
+            MenuItem::action("Agenda", newvim_org_ui::Agenda),
             MenuItem::action("Next Tab", workspace::ActivateNextItem::default()),
             MenuItem::action("Previous Tab", workspace::ActivatePreviousItem::default()),
         ]),

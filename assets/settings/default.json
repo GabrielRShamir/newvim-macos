@@ -2193,6 +2193,9 @@
         "allowed": true,
       },
     },
+    "Org": {
+      "soft_wrap": "editor_width",
+    },
     "PHP": {
       "language_servers": ["phpactor", "!intelephense", "!phptools", "!phpantom", "..."],
       "prettier": {

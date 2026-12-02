@@ -142,6 +142,10 @@ pub fn init(languages: Arc<LanguageRegistry>, fs: Arc<dyn Fs>, node: NodeRuntime
             ..Default::default()
         },
         LanguageInfo {
+            name: "org",
+            ..Default::default()
+        },
+        LanguageInfo {
             name: "python",
             adapters: vec![
                 basedpyright_lsp_adapter,
@@ -385,10 +389,80 @@ fn load_config(name: &str) -> LanguageConfig {
 #[cfg(test)]
 mod tests {
     use gpui::App;
+    #[cfg(feature = "load-grammars")]
+    use gpui::AppContext as _;
     use language::{File, LanguageRegistry, TestFile};
     use settings::SettingsStore;
     use std::sync::Arc;
     use util::rel_path::rel_path;
+
+    #[cfg(feature = "load-grammars")]
+    #[gpui::test]
+    async fn test_org_language_and_outline(cx: &mut gpui::TestAppContext) {
+        let registry = Arc::new(LanguageRegistry::test(cx.executor()));
+        cx.update(|cx| {
+            let settings_store = SettingsStore::test(cx);
+            cx.set_global(settings_store);
+            crate::init(
+                registry.clone(),
+                fs::FakeFs::new(cx.background_executor().clone()),
+                node_runtime::NodeRuntime::unavailable(),
+                cx,
+            );
+        });
+
+        let language = registry
+            .load_language_for_file_path(std::path::Path::new("notes.org"))
+            .await
+            .unwrap();
+        assert_eq!(language.name().as_ref(), "Org");
+        let grammar = language.grammar().unwrap();
+        assert!(grammar.highlights_config.is_some());
+        assert!(grammar.outline_config.is_some());
+        assert!(grammar.injection_config.is_some());
+
+        registry.language_for_name("Python").await.unwrap();
+        let buffer = cx.new(|cx| {
+            let mut buffer = language::Buffer::local(
+                concat!(
+                    "* TODO First\n** Second\n*** DONE Third\n",
+                    "#+begin_src python :results output\nprint(42)\n#+end_src\n",
+                    "** \n* Sibling\n",
+                ),
+                cx,
+            );
+            buffer.set_language_registry(registry);
+            buffer.set_sync_parse_timeout(None);
+            buffer.set_language(Some(language), cx);
+            buffer
+        });
+        buffer
+            .read_with(cx, |buffer, _| buffer.parsing_idle())
+            .await;
+        buffer.read_with(cx, |buffer, _| {
+            let snapshot = buffer.snapshot();
+            let outline = snapshot.outline(None);
+            assert_eq!(
+                outline
+                    .items
+                    .iter()
+                    .map(|item| (item.text.as_str(), item.depth))
+                    .collect::<Vec<_>>(),
+                [
+                    ("* TODO First", 0),
+                    ("** Second", 1),
+                    ("*** DONE Third", 2),
+                    ("**", 1),
+                    ("* Sibling", 0),
+                ]
+            );
+            assert!(
+                snapshot
+                    .syntax_layers_languages()
+                    .any(|language| language.name().as_ref() == "Python")
+            );
+        });
+    }
 
     #[gpui::test]
     fn test_env_files_are_not_shell_scripts(cx: &mut App) {

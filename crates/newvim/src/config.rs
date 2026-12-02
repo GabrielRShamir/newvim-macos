@@ -183,7 +183,8 @@ pub fn reload_keymaps(cx: &mut App) {
         };
         match keymap {
             Keymap::Asset(asset) => bind_builtin(asset, source, cx),
-            Keymap::Inline(json) => bind_json(json, source, name, &mut Vec::new(), cx),
+            // A module keymap that does not load is our bug; say so rather than hide it.
+            Keymap::Inline(json) => bind_json(json, source, name, &mut problems, cx),
             Keymap::None => {}
         }
     }

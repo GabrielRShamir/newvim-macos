@@ -59,6 +59,7 @@ members = [
     "crates/newvim_import",
     "crates/newvim_module",
     "crates/newvim_org",
+    "crates/newvim_org_ui",
     "crates/newvim_panes",
     "crates/newvim_playground",
     "crates/newvim_tabs",
@@ -103,6 +104,7 @@ members = [
     "crates/theme",
     "crates/theme_selector",
     "crates/theme_settings",
+    "crates/tree_sitter_org",
     "crates/ui",
     "crates/ui_input",
     "crates/ui_macros",
@@ -133,6 +135,7 @@ newvim_extensions = { path = "crates/newvim_extensions" }
 newvim_import = { path = "crates/newvim_import" }
 newvim_module = { path = "crates/newvim_module" }
 newvim_org = { path = "crates/newvim_org" }
+newvim_org_ui = { path = "crates/newvim_org_ui" }
 newvim_panes = { path = "crates/newvim_panes" }
 newvim_playground = { path = "crates/newvim_playground" }
 newvim_tabs = { path = "crates/newvim_tabs" }
@@ -691,6 +694,7 @@ tree-sitter-html = "0.23"
 tree-sitter-jsdoc = "0.23"
 tree-sitter-json = "0.24"
 tree-sitter-md = { git = "https://github.com/zed-industries/tree-sitter-markdown", rev = "b596e737286780d7bfa9fcddceaeeb754574b352" } # fork of 9a23c1a with serialize() buffer-overflow fix; https://github.com/tree-sitter-grammars/tree-sitter-markdown/issues/243
+tree-sitter-org = { package = "tree_sitter_org", path = "crates/tree_sitter_org" }
 tree-sitter-python = "0.25"
 tree-sitter-regex = "0.24"
 tree-sitter-ruby = "0.23"

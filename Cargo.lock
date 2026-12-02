@@ -3719,6 +3719,7 @@ dependencies = [
  "tree-sitter-rust",
  "tree-sitter-typescript",
  "tree-sitter-yaml",
+ "tree_sitter_org",
  "util",
 ]
 
@@ -5641,6 +5642,7 @@ dependencies = [
  "newvim_extensions",
  "newvim_import",
  "newvim_module",
+ "newvim_org_ui",
  "newvim_playground",
  "newvim_tailnet",
  "newvim_welcome",
@@ -5698,6 +5700,25 @@ name = "newvim_org"
 version = "0.1.0"
 dependencies = [
  "unicode-width 0.2.2",
+]
+
+[[package]]
+name = "newvim_org_ui"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "editor",
+ "gpui",
+ "language",
+ "multi_buffer",
+ "newvim_module",
+ "newvim_org",
+ "project",
+ "serde_json",
+ "time",
+ "ui",
+ "util",
+ "workspace",
 ]
 
 [[package]]
@@ -10558,6 +10579,15 @@ version = "0.6.1"
 source = "git+https://github.com/zed-industries/tree-sitter-yaml?rev=baff0b51c64ef6a1fb1f8390f3ad6015b83ec13a#baff0b51c64ef6a1fb1f8390f3ad6015b83ec13a"
 dependencies = [
  "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree_sitter_org"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "tree-sitter",
  "tree-sitter-language",
 ]
 

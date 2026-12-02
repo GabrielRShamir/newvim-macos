@@ -14,6 +14,8 @@ pub static MODULES: &[Module] = &[
             vim_mode_setting::VimModeSetting::get_global(cx).0
                 || vim_mode_setting::HelixModeSetting::get_global(cx).0
         }),
+    #[cfg(feature = "org")]
+    newvim_org_ui::MODULE,
     #[cfg(feature = "which-key")]
     Module::new(
         "which-key",
