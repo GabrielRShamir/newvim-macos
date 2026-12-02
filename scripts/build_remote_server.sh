@@ -21,6 +21,15 @@ report() {
     local output="$target_dir/$target/$binary_name-$ZED_RELEASE_CHANNEL-$version$suffix"
     cp "$target_dir/$target/release/$binary" "$output"
     printf '%s (%s bytes)\n' "$output" "$(wc -c < "$output" | tr -d '[:space:]')"
+    # The archive NewVim copies to a device: put it in <data dir>/remote_servers.
+    case "$target" in
+        *-apple-darwin) os=macos ;;
+        *-linux-*) os=linux ;;
+        *) return 0 ;; # shortcut: no Windows .zip, add when a Windows host is needed
+    esac
+    mkdir -p "$target_dir/dist"
+    gzip -9 -c "$output" > "$target_dir/dist/$binary_name-$os-${target%%-*}.gz"
+    printf '%s\n' "$target_dir/dist/$binary_name-$os-${target%%-*}.gz"
 }
 
 report "$host" "$host_binary" "${host_binary#"$binary_name"}"

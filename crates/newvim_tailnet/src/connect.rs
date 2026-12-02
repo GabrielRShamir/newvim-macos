@@ -172,38 +172,31 @@ async fn connection_options(
     }))
 }
 
-/// The server program to copy to a device of this `platform`: the file named by
-/// `NEWVIM_REMOTE_SERVER`, else one beside this app or in the data folder.
+/// The server program to copy to a device of this `platform`: an archive beside this
+/// app or in the data folder. The remote side unpacks it, so it must be compressed.
 fn server_binary(platform: RemotePlatform) -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("NEWVIM_REMOTE_SERVER") {
-        return Ok(path.into());
-    }
-    let name = format!(
-        "newvim-remote-server-{}-{}",
-        platform.os.as_str(),
-        platform.arch.as_str()
-    );
+    let name = server_archive_name(platform.os.as_str(), platform.arch.as_str());
     let beside_app = std::env::current_exe()
         .ok()
         .and_then(|exe| Some(exe.parent()?.to_path_buf()));
-    let folders: Vec<PathBuf> = beside_app
+    beside_app
         .into_iter()
         .chain([paths::remote_servers_dir().clone()])
-        .collect();
-    find_server_binary(&folders, &name).with_context(|| {
-        format!(
-            "This device needs the NewVim server program \"{name}\" and this computer has no copy of it. \
-             Build it with scripts/build_remote_server.sh and put it in {}",
-            paths::remote_servers_dir().display()
-        )
-    })
+        .map(|folder| folder.join(&name))
+        .find(|path| path.is_file())
+        .with_context(|| {
+            format!(
+                "This device needs the NewVim server program and this computer has no copy of it. \
+                 Run scripts/build_remote_server.sh and copy \"{name}\" into {}",
+                paths::remote_servers_dir().display()
+            )
+        })
 }
 
-fn find_server_binary(folders: &[PathBuf], name: &str) -> Option<PathBuf> {
-    folders
-        .iter()
-        .flat_map(|folder| [folder.join(format!("{name}.gz")), folder.join(name)])
-        .find(|path| path.is_file())
+/// `scripts/build_remote_server.sh` writes archives under these names.
+fn server_archive_name(os: &str, arch: &str) -> String {
+    let archive = if os == "windows" { "zip" } else { "gz" };
+    format!("newvim-remote-server-{os}-{arch}.{archive}")
 }
 
 struct Delegate {
@@ -388,19 +381,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn server_binary_is_found_compressed_first() {
-        let folder = tempfile::tempdir().unwrap();
-        let name = "newvim-remote-server-linux-x86_64";
-        assert_eq!(find_server_binary(&[folder.path().into()], name), None);
-        std::fs::write(folder.path().join(name), "").unwrap();
+    fn server_archive_names_match_the_build_script() {
         assert_eq!(
-            find_server_binary(&[folder.path().into()], name),
-            Some(folder.path().join(name))
+            server_archive_name("linux", "x86_64"),
+            "newvim-remote-server-linux-x86_64.gz"
         );
-        std::fs::write(folder.path().join(format!("{name}.gz")), "").unwrap();
         assert_eq!(
-            find_server_binary(&[folder.path().into()], name),
-            Some(folder.path().join(format!("{name}.gz")))
+            server_archive_name("windows", "aarch64"),
+            "newvim-remote-server-windows-aarch64.zip"
         );
     }
 }

@@ -103,10 +103,19 @@ Host keys: for a peer that runs Tailscale SSH, the keys Tailscale reports are wr
 question and a changed key is refused. Other peers use the user's own `known_hosts`.
 
 Server program: the remote side runs `newvim-remote-server` (the port of Zed's
-`remote_server`, `crates/remote_server`). Nothing is downloaded. NewVim copies its own
-copy over `ssh` (`upload_binary_over_ssh`), looked up as `NEWVIM_REMOTE_SERVER`, else
-`newvim-remote-server-<os>-<arch>[.gz]` beside the app or in `<data dir>/remote_servers`.
-`scripts/build_remote_server.sh` builds it.
+`remote_server`, `crates/remote_server`, installed under `~/.newvim_server/`). Nothing is
+downloaded. NewVim copies its own archive over `ssh` (`upload_binary_over_ssh`):
+`newvim-remote-server-<os>-<arch>.gz` beside the app or in `<data dir>/remote_servers`.
+`scripts/build_remote_server.sh` builds the server for this machine (and for Linux musl
+targets when a cross linker is installed) and writes those archives to
+`target/remote_server/dist/`. In the Dev channel client and server must come from the same
+commit: the server's version is the commit hash.
+
+The server keeps worktrees, buffers, search, built-in language servers, Git, tasks,
+settings and terminals. Removed with the rest of phase 1: Zed client and telemetry, crash
+reporting, extension hosting, agents, context servers, notebook kernels, the remote
+debugger. Its HTTP client refuses every request. macOS arm64 release binary: 76.1 MB
+(not size-tuned; it is a separate program and does not count against the editor).
 
 Not verified: an actual remote session. No peer on the development tailnet runs
 Tailscale SSH and the machine has no key-based SSH target, so everything after the

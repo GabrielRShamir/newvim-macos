@@ -5753,7 +5753,6 @@ dependencies = [
  "release_channel",
  "remote",
  "semver",
- "tempfile",
  "ui",
  "util",
  "workspace",
