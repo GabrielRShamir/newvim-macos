@@ -6037,9 +6037,7 @@ impl Workspace {
     /// Consulted before any center pane split. A vetoed `split_pane` returns the source pane.
     pub fn set_can_split(
         &mut self,
-        can_split: Option<
-            Rc<dyn Fn(&Entity<Pane>, SplitDirection, &mut Window, &mut App) -> bool>,
-        >,
+        can_split: Option<Rc<dyn Fn(&Entity<Pane>, SplitDirection, &mut Window, &mut App) -> bool>>,
     ) {
         self.can_split = can_split;
     }

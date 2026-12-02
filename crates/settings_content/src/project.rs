@@ -1289,5 +1289,4 @@ mod tests {
             read_only_files(&[SplicingVec::REST, "**/generated/**"])
         );
     }
-
 }

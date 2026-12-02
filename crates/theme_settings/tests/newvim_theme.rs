@@ -19,7 +19,10 @@ fn newvim_theme_loads_every_key() {
         .keys()
         .filter(|key| round_trip.get(*key).is_none_or(|value| value.is_null()))
         .collect();
-    assert!(dropped.is_empty(), "keys ignored by the loader: {dropped:?}");
+    assert!(
+        dropped.is_empty(),
+        "keys ignored by the loader: {dropped:?}"
+    );
 
     let refined = refine_theme_family(family);
     assert_eq!(refined.themes[0].name.as_ref(), "NewVim Arcade");

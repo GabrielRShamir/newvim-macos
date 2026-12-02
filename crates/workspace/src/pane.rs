@@ -3612,10 +3612,7 @@ impl Pane {
     /// Reserve space for the macOS traffic lights when this pane's tab bar sits at the
     /// window's top-left corner (no separate title bar, not full screen, no open left dock).
     fn needs_traffic_light_padding(&self, window: &Window, cx: &Context<Self>) -> bool {
-        if !cfg!(target_os = "macos")
-            || window.is_fullscreen()
-            || window.is_simple_fullscreen()
-        {
+        if !cfg!(target_os = "macos") || window.is_fullscreen() || window.is_simple_fullscreen() {
             return false;
         }
         let Some(workspace) = self.workspace.upgrade() else {

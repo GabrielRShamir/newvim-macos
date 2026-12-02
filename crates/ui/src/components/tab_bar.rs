@@ -106,41 +106,43 @@ impl RenderOnce for TabBar {
             .w_full()
             .h(Tab::container_height(cx))
             .bg(cx.theme().colors().tab_bar_background)
-            .map(|this| match (self.leading_inset, self.start_children.is_empty()) {
-                (Some(inset), true) => this.child(
-                    div()
-                        .flex_none()
-                        .w(inset)
-                        .h_full()
-                        .border_b_1()
-                        .border_r_1()
-                        .border_color(cx.theme().colors().border),
-                ),
-                (Some(inset), false) => this.child(
-                    h_flex()
-                        .flex_none()
-                        .h_full()
-                        .gap(DynamicSpacing::Base02.rems(cx))
-                        .pl(inset)
-                        .pr(DynamicSpacing::Base06.rems(cx))
-                        .border_b_1()
-                        .border_r_1()
-                        .border_color(cx.theme().colors().border)
-                        .children(self.start_children),
-                ),
-                (None, false) => this.child(
-                    h_flex()
-                        .flex_none()
-                        .h_full()
-                        .gap(DynamicSpacing::Base02.rems(cx))
-                        .px(DynamicSpacing::Base06.rems(cx))
-                        .border_b_1()
-                        .border_r_1()
-                        .border_color(cx.theme().colors().border)
-                        .children(self.start_children),
-                ),
-                (None, true) => this,
-            })
+            .map(
+                |this| match (self.leading_inset, self.start_children.is_empty()) {
+                    (Some(inset), true) => this.child(
+                        div()
+                            .flex_none()
+                            .w(inset)
+                            .h_full()
+                            .border_b_1()
+                            .border_r_1()
+                            .border_color(cx.theme().colors().border),
+                    ),
+                    (Some(inset), false) => this.child(
+                        h_flex()
+                            .flex_none()
+                            .h_full()
+                            .gap(DynamicSpacing::Base02.rems(cx))
+                            .pl(inset)
+                            .pr(DynamicSpacing::Base06.rems(cx))
+                            .border_b_1()
+                            .border_r_1()
+                            .border_color(cx.theme().colors().border)
+                            .children(self.start_children),
+                    ),
+                    (None, false) => this.child(
+                        h_flex()
+                            .flex_none()
+                            .h_full()
+                            .gap(DynamicSpacing::Base02.rems(cx))
+                            .px(DynamicSpacing::Base06.rems(cx))
+                            .border_b_1()
+                            .border_r_1()
+                            .border_color(cx.theme().colors().border)
+                            .children(self.start_children),
+                    ),
+                    (None, true) => this,
+                },
+            )
             .child(
                 div()
                     .relative()
