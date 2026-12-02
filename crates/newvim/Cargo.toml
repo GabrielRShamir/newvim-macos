@@ -14,13 +14,17 @@ path = "src/main.rs"
 
 [features]
 # One feature per module (docs/adr/0001). `--no-default-features` is the core editor.
-default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor"]
+default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import"]
 # Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
 syntax = ["languages/load-grammars"]
 vim = ["dep:vim", "dep:vim_mode_setting"]
 which-key = ["dep:which_key"]
 theme-selector = ["dep:theme_selector"]
 keymap-editor = ["dep:keymap_editor"]
+settings-ui = ["dep:settings_ui"]
+import = ["dep:newvim_import"]
+# The editing style page needs Vim mode to exist so it can switch to it.
+welcome = ["dep:newvim_welcome", "vim"]
 
 [dependencies]
 anyhow.workspace = true
@@ -40,15 +44,19 @@ language.workspace = true
 languages.workspace = true
 log.workspace = true
 menu.workspace = true
+newvim_import = { workspace = true, optional = true }
 newvim_module.workspace = true
+newvim_welcome = { workspace = true, optional = true }
 node_runtime.workspace = true
 paths.workspace = true
 project.workspace = true
 release_channel.workspace = true
 search.workspace = true
 semver.workspace = true
+serde_json.workspace = true
 session.workspace = true
 settings.workspace = true
+settings_ui = { workspace = true, optional = true }
 theme.workspace = true
 theme_selector = { workspace = true, optional = true }
 theme_settings.workspace = true

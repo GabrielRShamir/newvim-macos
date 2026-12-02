@@ -54,6 +54,8 @@ fn menus() -> Vec<Menu> {
         Menu::new("NewVim").items([
             MenuItem::action("About NewVim", zed_actions::About),
             MenuItem::separator(),
+            #[cfg(feature = "welcome")]
+            MenuItem::action("Editing Style…", newvim_welcome::EditingStyle),
             MenuItem::action("Settings…", zed_actions::OpenSettings),
             MenuItem::action("Key Bindings…", zed_actions::OpenKeymap),
             MenuItem::action("Theme…", zed_actions::theme_selector::Toggle::default()),

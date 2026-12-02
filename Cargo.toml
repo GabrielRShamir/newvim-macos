@@ -61,6 +61,7 @@ members = [
     "crates/newvim_panes",
     "crates/newvim_tabs",
     "crates/newvim_tailscale",
+    "crates/newvim_welcome",
     "crates/node_runtime",
     "crates/notifications",
     "crates/open_path_prompt",
@@ -68,6 +69,7 @@ members = [
     "crates/paths",
     "crates/picker",
     "crates/picker_preview",
+    "crates/platform_title_bar",
     "crates/prettier",
     "crates/project",
     "crates/proto",
@@ -84,6 +86,7 @@ members = [
     "crates/settings_content",
     "crates/settings_json",
     "crates/settings_macros",
+    "crates/settings_ui",
     "crates/snippet",
     "crates/snippet_provider",
     "crates/sqlez",
@@ -128,6 +131,7 @@ newvim_org = { path = "crates/newvim_org" }
 newvim_panes = { path = "crates/newvim_panes" }
 newvim_tabs = { path = "crates/newvim_tabs" }
 newvim_tailscale = { path = "crates/newvim_tailscale" }
+newvim_welcome = { path = "crates/newvim_welcome" }
 
 #
 # Workspace member crates
@@ -236,6 +240,8 @@ zlog_settings = { path = "crates/zlog_settings" }
 ztracing = { path = "crates/ztracing" }
 ztracing_macro = { path = "crates/ztracing_macro" }
 vim = { path = "crates/vim" }
+settings_ui = { path = "crates/settings_ui" }
+platform_title_bar = { path = "crates/platform_title_bar" }
 which_key = { path = "crates/which_key" }
 theme_selector = { path = "crates/theme_selector" }
 notifications = { path = "crates/notifications" }

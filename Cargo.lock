@@ -5636,15 +5636,19 @@ dependencies = [
  "languages",
  "log",
  "menu",
+ "newvim_import",
  "newvim_module",
+ "newvim_welcome",
  "node_runtime",
  "paths",
  "project",
  "release_channel",
  "search",
  "semver",
+ "serde_json",
  "session",
  "settings",
+ "settings_ui",
  "theme",
  "theme_selector",
  "theme_settings",
@@ -5705,6 +5709,23 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "newvim_welcome"
+version = "0.1.0"
+dependencies = [
+ "db",
+ "editor",
+ "fs",
+ "gpui",
+ "language",
+ "newvim_module",
+ "settings",
+ "ui",
+ "util",
+ "vim_mode_setting",
+ "workspace",
 ]
 
 [[package]]
@@ -7302,6 +7323,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7edddbd0b52d732b21ad9a5fab5c704c14cd949e5e9a1ec5929a24fded1b904c"
 
 [[package]]
+name = "platform_title_bar"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "settings",
+ "smallvec",
+ "theme",
+ "theme_settings",
+ "ui",
+ "windows 0.62.2",
+ "workspace",
+ "zed_actions",
+]
+
+[[package]]
 name = "plotters"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8863,6 +8899,42 @@ version = "0.1.0"
 dependencies = [
  "quote",
  "syn 2.0.117",
+]
+
+[[package]]
+name = "settings_ui"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "component",
+ "editor",
+ "fs",
+ "futures 0.3.34",
+ "fuzzy",
+ "gpui",
+ "heck 0.5.0",
+ "itertools 0.14.0",
+ "language",
+ "log",
+ "menu",
+ "paths",
+ "picker",
+ "platform_title_bar",
+ "pretty_assertions",
+ "project",
+ "release_channel",
+ "schemars",
+ "search",
+ "serde",
+ "serde_json",
+ "settings",
+ "strum",
+ "theme",
+ "theme_settings",
+ "ui",
+ "util",
+ "workspace",
+ "zed_actions",
 ]
 
 [[package]]

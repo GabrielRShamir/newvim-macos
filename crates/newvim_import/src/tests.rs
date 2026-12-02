@@ -254,7 +254,7 @@ for _, name in ipairs({ "number" }) do vim.opt[name] = true end
 vim.opt.tabstop = tonumber(io.popen("echo 3"):read())
 "#,
     );
-    assert!(import.settings.is_empty(), "{:?}", import.settings);
+    assert_eq!(Value::Object(import.settings), json!({ "vim_mode": true }));
     assert!(import.keymap.is_empty());
 }
 
@@ -355,12 +355,15 @@ fn output_is_valid_json_and_report_lists_skipped_lines() {
         "set number\nnnoremap ; :\nset foldmethod=syntax\n",
     );
     let settings: Value = serde_json::from_str(&import.settings_json()).unwrap();
-    assert_eq!(settings, json!({ "gutter": { "line_numbers": true } }));
+    assert_eq!(
+        settings,
+        json!({ "vim_mode": true, "gutter": { "line_numbers": true } })
+    );
     let keymap: Value = serde_json::from_str(&import.keymap_json()).unwrap();
     assert_eq!(keymap, json!([]), "`:` alone leaves the command line open");
     let report = import.report();
     assert!(
-        report.starts_with("Imported 1 settings and 0 key bindings."),
+        report.starts_with("Imported 2 settings and 0 key bindings."),
         "{report}"
     );
     assert!(report.contains("line 2: nnoremap ; :"), "{report}");

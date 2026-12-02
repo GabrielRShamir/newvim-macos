@@ -20,6 +20,14 @@ pub static MODULES: &[Module] = &[
         "Shows what the next key can do after a prefix key",
         which_key::init,
     ),
+    #[cfg(feature = "welcome")]
+    newvim_welcome::MODULE,
+    #[cfg(feature = "settings-ui")]
+    Module::new(
+        "settings-ui",
+        "Every setting in a window, with search",
+        settings_ui::init,
+    ),
     #[cfg(feature = "keymap-editor")]
     Module::new(
         "keymap-editor",

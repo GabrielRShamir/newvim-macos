@@ -5,6 +5,8 @@
 //! This file wires the core together. Features live in modules (`modules.rs`).
 
 mod config;
+#[cfg(feature = "import")]
+mod import;
 mod menus;
 mod modules;
 
@@ -28,6 +30,8 @@ actions!(
     [
         /// Shows every setting with its default value.
         OpenDefaultSettings,
+        /// Translates a Vim, Neovim or Emacs config file into settings and key bindings.
+        ImportConfig,
     ]
 );
 
@@ -48,6 +52,12 @@ fn main() {
     {
         paths::set_custom_data_dir(&args[flag + 1].to_string_lossy());
         args.drain(flag..=flag + 1);
+    }
+
+    // `newvim import FILE` translates another editor's config without opening a window.
+    #[cfg(feature = "import")]
+    if args.first().is_some_and(|arg| arg == "import") {
+        std::process::exit(import::run_cli(&args[1..]).into());
     }
 
     let app = gpui_platform::application().with_assets(assets::Assets);
@@ -172,6 +182,12 @@ fn register_file_actions(cx: &mut App) {
                 let text = settings::default_settings().into_owned();
                 config::open_read_only(workspace, "Default Settings", text, "JSONC", window, cx);
             })
+            .register_action(|_, _: &ImportConfig, window, cx| {
+                #[cfg(feature = "import")]
+                import_config(window, cx);
+                #[cfg(not(feature = "import"))]
+                let _ = (window, cx);
+            })
             .register_action(
                 |workspace, _: &zed_actions::OpenDefaultKeymap, window, cx| {
                     let text = settings::default_keymap().into_owned();
@@ -187,6 +203,35 @@ fn register_file_actions(cx: &mut App) {
             );
     })
     .detach();
+}
+
+/// Ask for a config file, import it, and show what was and was not translated.
+#[cfg(feature = "import")]
+fn import_config(window: &mut gpui::Window, cx: &mut gpui::Context<Workspace>) {
+    let chosen = cx.prompt_for_paths(gpui::PathPromptOptions {
+        files: true,
+        directories: false,
+        multiple: false,
+        prompt: Some("Import".into()),
+    });
+    cx.spawn_in(window, async move |workspace, cx| {
+        let Some(source) = chosen.await??.and_then(|paths| paths.into_iter().next()) else {
+            return anyhow::Ok(());
+        };
+        let settings_file = paths::settings_file().clone();
+        let report = cx
+            .background_spawn({
+                let (source, settings_file) = (source.clone(), settings_file.clone());
+                async move { import::import_file(&source, &settings_file, &config::keymaps_dir()) }
+            })
+            .await
+            .map(|applied| applied.report(&source, &settings_file))
+            .unwrap_or_else(|error| format!("Nothing was imported.\n\n{error:#}\n"));
+        workspace.update_in(cx, |workspace, window, cx| {
+            config::open_read_only(workspace, "Import Report", report, "Plain Text", window, cx);
+        })
+    })
+    .detach_and_log_err(cx);
 }
 
 fn load_embedded_fonts(cx: &App) {

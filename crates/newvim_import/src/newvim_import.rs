@@ -143,6 +143,10 @@ impl Import {
 /// Translate `text` (the contents of a configuration file of kind `source`).
 pub fn import(source: Source, text: &str) -> Import {
     let mut out = Import::default();
+    // A Vim config only makes sense with Vim mode on. (Emacs sets its base keymap itself.)
+    if matches!(source, Source::Vim | Source::Lua) {
+        out.set("vim_mode", json!(true));
+    }
     match source {
         Source::Vim => vim::import(text, &mut out),
         Source::Lua => lua::import(text, &mut out),
