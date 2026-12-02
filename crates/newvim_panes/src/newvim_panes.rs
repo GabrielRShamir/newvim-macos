@@ -544,10 +544,12 @@ impl<P: Clone + PartialEq> PaneAxis<P> {
     }
 
     fn bounding_box_for_pane(&self, pane: &P) -> Option<Bounds<Pixels>> {
-        debug_assert!(self.members.len() == self.bounding_boxes.lock().len());
         for (idx, member) in self.members.iter().enumerate() {
             match member {
-                Member::Pane(found) if found == pane => return self.bounding_boxes.lock()[idx],
+                // `get`: a pane added since the last paint has no box yet.
+                Member::Pane(found) if found == pane => {
+                    return self.bounding_boxes.lock().get(idx).copied().flatten();
+                }
                 Member::Pane(_) => {}
                 Member::Axis(axis) => {
                     if let Some(rect) = axis.bounding_box_for_pane(pane) {
@@ -560,10 +562,9 @@ impl<P: Clone + PartialEq> PaneAxis<P> {
     }
 
     fn pane_at_pixel_position(&self, coordinate: Point<Pixels>) -> Option<&P> {
-        debug_assert!(self.members.len() == self.bounding_boxes.lock().len());
         let bounding_boxes = self.bounding_boxes.lock();
         for (idx, member) in self.members.iter().enumerate() {
-            if let Some(bounds) = bounding_boxes[idx]
+            if let Some(bounds) = bounding_boxes.get(idx).copied().flatten()
                 && bounds.contains(&coordinate)
             {
                 return match member {

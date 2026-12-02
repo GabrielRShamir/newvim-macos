@@ -246,6 +246,23 @@ fn broken_extensions_are_reported_and_the_scan_goes_on() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn a_pipe_in_place_of_the_manifest_is_reported_not_read() {
+    let root = TempDir::new().unwrap();
+    let dir = root.path().join("pipe");
+    std::fs::create_dir_all(&dir).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(dir.join(MANIFEST))
+        .status()
+        .unwrap();
+    assert!(made.success());
+    // Reading a pipe with no writer never returns.
+    let scan = scan(root.path()).unwrap();
+    assert_eq!(scan.errors.len(), 1);
+    assert!(scan.extensions.is_empty());
+}
+
 #[test]
 fn missing_extensions_folder_is_an_empty_scan() {
     let root = TempDir::new().unwrap();

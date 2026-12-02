@@ -35,6 +35,18 @@ pub fn edit_table(text: &str, cursor: usize, motion: TableMotion) -> Option<(Edi
     if !table_line(&lines[index]) || cursor > lines[index].0 + lines[index].1.len() {
         return None;
     }
+    // Inside `#+begin_src` and the like a `|` line is that block's text (a Haskell guard, a pipe).
+    let starts = |line: &str, prefix: &str| {
+        let line = line.trim_start();
+        line.get(..prefix.len())
+            .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+    };
+    let in_block = lines[..index].iter().fold(false, |open, &(_, line, _)| {
+        (open || starts(line, "#+begin_")) && !starts(line, "#+end_")
+    });
+    if in_block {
+        return None;
+    }
     let first = lines[..index]
         .iter()
         .rposition(|line| !table_line(line))

@@ -259,6 +259,22 @@ vim.opt.tabstop = tonumber(io.popen("echo 3"):read())
 }
 
 #[test]
+fn a_stray_paren_in_a_lua_table_ends_the_table() {
+    // It is not a value, so nothing is consumed: this used to loop until memory ran out.
+    import(Source::Lua, "vim.keymap.set('n', 'x', { ) })\n");
+}
+
+#[test]
+fn deep_nesting_is_cut_short_instead_of_overflowing_the_stack() {
+    let deep = 100_000;
+    let table = "{".repeat(deep);
+    import(Source::Lua, &format!("vim.keymap.set('n', 'x', {table}"));
+    import(Source::Emacs, &"(".repeat(deep));
+    import(Source::Emacs, &")".repeat(deep));
+    import(Source::Emacs, &"'".repeat(deep));
+}
+
+#[test]
 fn emacs_init() {
     let import = import(
         Source::Emacs,

@@ -20,7 +20,21 @@ actions!(
 );
 
 pub fn init(version: &'static str, cx: &mut App) {
-    cx.on_action(|_: &zed_actions::Quit, cx| cx.quit());
+    // Ask about unsaved files first; a cancelled prompt keeps the app open.
+    cx.on_action(|_: &zed_actions::Quit, cx| {
+        cx.spawn(async move |cx| {
+            let windows: Vec<_> = cx.update(|cx| {
+                cx.windows()
+                    .into_iter()
+                    .filter_map(|window| window.downcast::<workspace::MultiWorkspace>())
+                    .collect()
+            });
+            if workspace::prepare_windows_to_quit(&windows, cx).await {
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
+    });
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());

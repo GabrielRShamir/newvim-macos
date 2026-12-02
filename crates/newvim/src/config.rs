@@ -46,6 +46,9 @@ struct KeymapState {
 
 impl Global for KeymapState {}
 
+/// Identifies the one notification about key binding files.
+struct KeymapError;
+
 /// Set again after every key binding reload. Modules that cache bindings observe it.
 pub struct KeymapsReloaded;
 
@@ -91,6 +94,15 @@ pub fn init(fs: Arc<dyn Fs>, modules: &'static [Module], cx: &mut App) {
         let _watcher = keymap_watcher;
         while let Some(content) = keymap_rx.next().await {
             cx.update(|cx| {
+                // A file that does not parse is not applied: the last good bindings stay.
+                if !content.trim().is_empty()
+                    && let KeymapFileLoadResult::JsonParseFailure { error } =
+                        KeymapFile::load(&content, cx)
+                {
+                    let id = NotificationId::unique::<KeymapError>();
+                    report(id, format!("keymap.json was not applied: {error}"), cx);
+                    return;
+                }
                 cx.global_mut::<KeymapState>().user_keymap = content;
                 reload_keymaps(cx);
             });
@@ -227,7 +239,6 @@ pub fn reload_keymaps(cx: &mut App) {
 
     cx.set_global(KeymapsReloaded);
 
-    struct KeymapError;
     let id = NotificationId::unique::<KeymapError>();
     if problems.is_empty() {
         workspace::notifications::dismiss_app_notification(&id, cx);

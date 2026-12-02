@@ -59,6 +59,8 @@ struct Adapter {
     /// A controller command is running and has already asked the delegate.
     in_command: Cell<bool>,
     /// An approved split waiting for its new pane.
+    // shortcut: one slot, so two splits inside one controller command report only the second;
+    // a queue would misreport every later split if an approved one never adds a pane.
     pending_split: Cell<Option<(EntityId, SplitDirection)>>,
     /// Items whose removal was reported as a move, so their arrival is not a creation.
     moved: RefCell<HashSet<EntityId>>,
@@ -125,7 +127,10 @@ impl<'a> Delegate<WorkspaceBackend<'a>> for Vetoes {
         self.0.delegate.borrow_mut().should_close_tab(tab, pane)
     }
     fn should_split_pane(&mut self, pane: EntityId, direction: SplitDirection) -> bool {
-        self.0.delegate.borrow_mut().should_split_pane(pane, direction)
+        self.0
+            .delegate
+            .borrow_mut()
+            .should_split_pane(pane, direction)
     }
     fn should_close_pane(&mut self, pane: EntityId) -> bool {
         self.0.delegate.borrow_mut().should_close_pane(pane)
@@ -141,6 +146,8 @@ pub struct WorkspaceBackend<'a> {
     offered: Vec<Box<dyn ItemHandle>>,
     /// Focus set by this command; Zed makes the pane active when effects flush.
     focus: Option<Entity<Pane>>,
+    /// A pane whose dirty tab is waiting on Zed's save prompt.
+    prompting: Option<EntityId>,
 }
 
 impl<'a> WorkspaceBackend<'a> {
@@ -151,6 +158,7 @@ impl<'a> WorkspaceBackend<'a> {
             cx,
             offered: Vec::new(),
             focus: None,
+            prompting: None,
         }
     }
 
@@ -235,8 +243,8 @@ impl Backend for WorkspaceBackend<'_> {
         });
     }
 
-    fn remove_tab(&mut self, pane: EntityId, tab: EntityId) {
-        let pane = self.pane(pane);
+    fn remove_tab(&mut self, pane_id: EntityId, tab: EntityId) {
+        let pane = self.pane(pane_id);
         let item = pane
             .read(self.cx)
             .items()
@@ -255,6 +263,9 @@ impl Backend for WorkspaceBackend<'_> {
                     .detach_and_log_err(cx);
             }
         });
+        if !clean {
+            self.prompting = Some(pane_id);
+        }
     }
 
     fn move_tab(&mut self, tab: EntityId, from: EntityId, to: EntityId, index: usize) {
@@ -283,6 +294,10 @@ impl Backend for WorkspaceBackend<'_> {
     }
 
     fn close_pane(&mut self, pane: EntityId) {
+        // Zed closes this pane itself once the prompt is answered; closing it here would ask twice.
+        if self.prompting == Some(pane) {
+            return;
+        }
         let pane = self.pane(pane);
         let window = &mut *self.window;
         pane.update(self.cx, |pane, cx| {

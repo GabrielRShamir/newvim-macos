@@ -167,6 +167,19 @@ fn swap_exchanges_positions() {
 }
 
 #[test]
+fn geometry_queries_between_a_split_and_the_next_paint_do_not_panic() {
+    let mut g = Group::new("a");
+    g.split(&"a", &"b", Right);
+    paint(&g, window());
+    g.split(&"b", &"c", Right); // three panes, two painted boxes
+    assert_eq!(g.find_pane_in_direction(&"c", Left, None), None);
+    assert_eq!(
+        g.pane_at_pixel_position(point(px(999.), px(1.))),
+        Some(&"b")
+    );
+}
+
+#[test]
 fn find_pane_in_direction_uses_painted_geometry() {
     let mut g = Group::new("a");
     g.split(&"a", &"b", Right);

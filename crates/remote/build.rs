@@ -1,3 +1,5 @@
+#![allow(clippy::disallowed_methods, reason = "build scripts are exempt")]
+
 use std::process::Command;
 
 fn git(args: &[&str]) -> Option<String> {

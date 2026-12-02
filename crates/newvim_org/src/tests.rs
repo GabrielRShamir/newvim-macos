@@ -212,6 +212,14 @@ fn table_navigation_skips_rules_and_appends_after_last_cell() {
 }
 
 #[test]
+fn table_commands_leave_block_contents_alone() {
+    let text = "#+BEGIN_SRC haskell\n| x > 0 = 1\n#+end_src\n|a|b|\n";
+    let guard = text.find("| x").unwrap();
+    assert_eq!(edit_table(text, guard, TableMotion::Align), None);
+    assert!(edit_table(text, text.find("|a").unwrap(), TableMotion::Align).is_some());
+}
+
+#[test]
 fn links_are_classified_and_cover_only_their_range() {
     let text = "é [[file:notes.org::*Café][Résumé]] [[*Head]] [[#here]] [[id:uuid]] [[word]] (https://example.org/a(b)).";
     for (raw, target, description) in [

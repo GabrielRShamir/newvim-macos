@@ -100,6 +100,11 @@ fn ssh_host_prefers_magic_dns_then_ip() {
         [Some("devbox.example-tailnet.ts.net"), Some("100.100.1.5")]
     );
     assert_eq!(Peer::default().ssh_host(), None);
+    let v6_first = Peer {
+        tailscale_ips: vec!["fd7a:115c:a1e0::2".into(), "100.100.1.2".into()],
+        ..Peer::default()
+    };
+    assert_eq!(v6_first.ssh_host(), Some("100.100.1.2"));
 }
 
 #[test]

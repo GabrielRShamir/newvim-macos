@@ -167,8 +167,8 @@ Done and checked in the running app:
   edit to its JSON recolours the open window.
 - `newvim ext new <name> [--theme] [--language] [--snippets] [--keymap] [--tasks]`,
   `newvim ext list`, `newvim ext path`.
-- A theme whose name collides with an existing theme is refused (unloading removes by
-  name and would take the built-in theme with it). Problems are shown in one notification.
+- A theme or icon theme whose name collides with an existing one is refused (unloading
+  removes by name and would take the built-in one with it). Problems are shown in one notification.
 - WASM grammars are behind the `wasm-grammars` feature, off by default: 6.7 MB of the
   stripped binary. Without it the app has no `wasmtime` in its dependency tree.
 

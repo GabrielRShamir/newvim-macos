@@ -172,6 +172,15 @@ fn apply(extension: &Extension, problems: &mut Vec<String>, cx: &mut App) -> App
                 .into_iter()
                 .map(|theme| theme.name.into())
                 .collect();
+            // As for themes: unloading removes by name, and the built-in icon theme is the
+            // fallback the app cannot run without.
+            let taken = themes.list_icon_themes();
+            if let Some(name) = names
+                .iter()
+                .find(|name| taken.iter().any(|meta| meta.name == **name))
+            {
+                anyhow::bail!("an icon theme named \"{name}\" already exists");
+            }
             themes.load_icon_theme(path, &extension.dir, bytes)?;
             anyhow::Ok(names)
         })();

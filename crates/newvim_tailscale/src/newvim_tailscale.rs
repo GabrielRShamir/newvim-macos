@@ -144,11 +144,15 @@ impl Peer {
             .collect()
     }
 
-    /// The host to give `ssh`: the MagicDNS name, else the first Tailscale IP.
+    /// The host to give `ssh`: the MagicDNS name, else the first Tailscale IPv4 address.
+    /// An IPv6 address has colons, which the `user@host:folder` line cannot carry.
     pub fn ssh_host(&self) -> Option<&str> {
         let dns = self.dns_name.trim_end_matches('.');
         if dns.is_empty() {
-            self.tailscale_ips.first().map(String::as_str)
+            self.tailscale_ips
+                .iter()
+                .map(String::as_str)
+                .find(|ip| !ip.contains(':'))
         } else {
             Some(dns)
         }

@@ -189,6 +189,10 @@ enum SnippetPaths {
 }
 
 fn read_extension(dir: &Path) -> Result<Extension, String> {
+    // Not a regular file (a pipe, a device): reading it could block forever.
+    if !dir.join(MANIFEST).is_file() {
+        return Err(format!("no {MANIFEST}"));
+    }
     let text = fs::read_to_string(dir.join(MANIFEST)).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => format!("no {MANIFEST}"),
         _ => format!("cannot read {MANIFEST}: {error}"),

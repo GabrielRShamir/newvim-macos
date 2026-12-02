@@ -50,8 +50,16 @@ pub fn import_file(source: &Path, settings_file: &Path, keymaps_dir: &Path) -> R
 
     if !import.settings.is_empty() {
         // First run: start from the commented template rather than a bare object.
-        let current = std::fs::read_to_string(settings_file)
-            .unwrap_or_else(|_| settings::initial_user_settings_content().into_owned());
+        // Any other read error stops here: writing would replace a file we could not read.
+        let current = match std::fs::read_to_string(settings_file) {
+            Ok(current) => current,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                settings::initial_user_settings_content().into_owned()
+            }
+            Err(error) => {
+                return Err(error).with_context(|| format!("reading {}", settings_file.display()));
+            }
+        };
         if let Some(config_dir) = settings_file.parent() {
             std::fs::create_dir_all(config_dir)?;
         }
@@ -221,6 +229,25 @@ mod tests {
             json!(true),
             "the template's false is replaced"
         );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_settings_file_that_cannot_be_read_is_left_alone() {
+        let dir = std::env::temp_dir().join(format!("newvim-import-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let vimrc = dir.join(".vimrc");
+        std::fs::write(&vimrc, "set number\n").unwrap();
+        let settings_file = dir.join("settings.json");
+        let not_utf8 = [0xff, 0xfe, b'{', b'}'];
+        std::fs::write(&settings_file, not_utf8).unwrap();
+
+        let error = import_file(&vimrc, &settings_file, &dir.join("keymaps"))
+            .err()
+            .unwrap();
+
+        assert!(error.to_string().contains("reading"), "{error}");
+        assert_eq!(std::fs::read(&settings_file).unwrap(), not_utf8);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

@@ -6195,7 +6195,13 @@ pub async fn init_test(
     let http_client = Arc::new(BlockedHttpClient);
     let node_runtime = NodeRuntime::unavailable();
     let languages = Arc::new(LanguageRegistry::new(cx.executor()));
-    server_cx.update(HeadlessProject::init);
+    server_cx.update(|cx| {
+        HeadlessProject::init(cx);
+        // The shipped defaults keep language servers off (ADR 0007); the test settings turn
+        // them on, as they do for the client side.
+        let settings_store = SettingsStore::test(cx);
+        cx.set_global(settings_store);
+    });
     let headless = server_cx.new(|cx| {
         HeadlessProject::new(
             crate::HeadlessAppState {

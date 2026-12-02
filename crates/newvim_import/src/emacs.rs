@@ -19,6 +19,7 @@ pub(crate) fn import(text: &str, out: &mut Import) {
     let mut reader = Reader {
         rest: text,
         line: 1,
+        depth: 0,
     };
     while let Some(form) = reader.read() {
         walk(&form, out);
@@ -208,9 +209,13 @@ fn render(form: &Sexp) -> String {
     }
 }
 
+/// Deeper forms than this end the import: `read` recurses once per level.
+const MAX_NESTING: usize = 200;
+
 struct Reader<'a> {
     rest: &'a str,
     line: usize,
+    depth: usize,
 }
 
 impl Reader<'_> {
@@ -230,8 +235,18 @@ impl Reader<'_> {
         }
     }
 
-    /// Read one form. `None` at the end of input or on an unbalanced `)`.
+    /// Read one form. `None` at the end of input, on an unbalanced `)`, or past `MAX_NESTING`.
     fn read(&mut self) -> Option<Sexp> {
+        if self.depth > MAX_NESTING {
+            return None;
+        }
+        self.depth += 1;
+        let form = self.read_form();
+        self.depth -= 1;
+        form
+    }
+
+    fn read_form(&mut self) -> Option<Sexp> {
         self.skip_blank();
         let line = self.line;
         let first = self.rest.chars().next()?;

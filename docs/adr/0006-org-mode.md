@@ -1,11 +1,13 @@
-# ADR 0006 · Org mode core
+# ADR 0006: Org mode
+
+Status: accepted (2026-12-02). Phase 5 of the roadmap.
 
 ## Decision
 
 Keep outline and Org editing in `newvim_org`. Its only dependency is the
-workspace's Unicode display-width library. The eventual Org module will register
-editor actions and key bindings under ADR 0001. Markdown uses the same outline,
-folding, checkbox and heading-editing functions through `Flavor`.
+workspace's Unicode display-width library. The Org module (`newvim_org_ui`, below)
+registers the editor actions and key bindings under ADR 0001. Markdown uses the same
+outline, folding, checkbox and heading-editing functions through `Flavor`.
 
 ## Public interface
 
@@ -54,7 +56,9 @@ change and applies the answer to the editor. It applies to files by extension: `
 Known limits, each marked `// shortcut:` in the code: detection is by file extension, so
 an untitled buffer is not Org; the agenda does not see unsaved edits and does not refresh
 by itself; `id:` and `#custom-id` links are not followed; custom TODO keywords
-(`#+TODO:`) work in commands but are not highlighted; timestamps in prose are not
+(`#+TODO:`) work in commands but are not highlighted, and the other way round `NEXT`,
+`WAITING` and `CANCELLED` are colored but only `TODO` and `DONE` are keywords for the
+commands and the agenda until a `#+TODO:` line declares them; timestamps in prose are not
 highlighted (the grammar only tags them on planning lines).
 
 ## Scope

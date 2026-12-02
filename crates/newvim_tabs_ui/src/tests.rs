@@ -73,8 +73,7 @@ async fn setup(
         });
     });
     let project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
-    let (workspace, cx) =
-        cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
+    let (workspace, cx) = cx.add_window_view(|window, cx| Workspace::test_new(project, window, cx));
     cx.update(|_, cx| assert!(set_delegate(&workspace, recorder, cx)));
     let pane = workspace.read_with(cx, |workspace, _| workspace.active_pane().clone());
     (workspace, pane, cx)
@@ -147,7 +146,10 @@ async fn ui_edits_notify_the_delegate(cx: &mut TestAppContext) {
     );
 
     close_active(&pane, cx).await;
-    assert_eq!(recorder.take(), [Event::ShouldClose(item), Event::Close(item)]);
+    assert_eq!(
+        recorder.take(),
+        [Event::ShouldClose(item), Event::Close(item)]
+    );
 }
 
 #[gpui::test]

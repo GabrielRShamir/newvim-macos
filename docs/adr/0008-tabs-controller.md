@@ -1,13 +1,13 @@
-# ADR 0008 · Tabs controller
+# ADR 0008: Tabs controller
 
-Status: accepted. The controller and the memory backend are done (phase 7). The workspace
-adapter `newvim_tabs_ui` is done too.
+Status: accepted (2026-12-02). Phase 7 of the roadmap. The controller, the memory backend
+and the workspace adapter `newvim_tabs_ui` are done.
 
 ## Decision
 
 Route tab and pane commands through `TabsController<B>`. A `Backend` owns
-handles, storage and focus. The app will adapt the existing workspace panes.
-`MemoryBackend` uses `newvim_panes` and works without a window or a direct
+handles, storage and focus. The app adapts the existing workspace panes
+(`WorkspaceBackend`, below). `MemoryBackend` uses `newvim_panes` and works without a window or a direct
 GPUI dependency. Policy names and presets follow
 [Bonsplit](https://bonsplit.alasdairmonk.com/).
 
@@ -78,7 +78,10 @@ and `center()` in `workspace.rs`.
 - `should_close_pane` and `auto_close_empty_panes` in the UI. Zed closes an emptied pane itself.
 - `did_move_tab` for a reorder within one pane (drag, swap item). Zed emits no event for a
   reorder. Moves across panes are reported. Closing by the `max_tabs` limit also skips the veto.
-- The tab metadata, persistence, GUI appearance and window lifecycle mentioned before.
+- Tab metadata (titles, icons, badges), persistence, tab bar appearance and window lifecycle:
+  the workspace keeps owning them.
+- Collapsing a layout restored from an earlier session. A window that was split before
+  `single_pane` was chosen reopens split; the preset only refuses new splits.
 
 ## Open decisions (for the user)
 

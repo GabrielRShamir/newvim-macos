@@ -222,7 +222,10 @@ fn command(
 
 /// Parse a Lua argument list up to its closing parenthesis (or the end of the text).
 fn parse_args(text: &str) -> Vec<Arg> {
-    let mut parser = Parser { rest: text };
+    let mut parser = Parser {
+        rest: text,
+        depth: 0,
+    };
     let mut args = Vec::new();
     loop {
         parser.skip_space();
@@ -237,8 +240,12 @@ fn parse_args(text: &str) -> Vec<Arg> {
     }
 }
 
+/// Deeper tables than this are cut short: `value` recurses once per level.
+const MAX_NESTING: usize = 200;
+
 struct Parser<'a> {
     rest: &'a str,
+    depth: usize,
 }
 
 impl Parser<'_> {
@@ -266,15 +273,23 @@ impl Parser<'_> {
         }
         if self.eat('{') {
             let mut items = Vec::new();
+            self.depth += 1;
             loop {
                 self.skip_space();
-                if self.rest.is_empty() || self.eat('}') {
-                    return Arg::List(items);
+                let before = self.rest.len();
+                if self.rest.is_empty() || self.eat('}') || self.depth > MAX_NESTING {
+                    break;
                 }
                 items.push(self.value());
                 self.skip_space();
                 self.eat(',');
+                // A stray `)` is not a value: nothing was consumed, so stop rather than loop.
+                if self.rest.len() == before {
+                    break;
+                }
             }
+            self.depth -= 1;
+            return Arg::List(items);
         }
         // A bare word or expression: read to the next top-level `,`, `)` or `}`.
         let mut nesting = 0usize;

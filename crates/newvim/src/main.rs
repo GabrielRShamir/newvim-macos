@@ -93,9 +93,15 @@ fn main() {
         KeyValueStore::from_app_db(&app_db),
     ));
     let fs = RealFs::new(None, app.background_executor());
+    // A path that does not exist yet is a new file: keep its name, made absolute. A missing
+    // name that looks like an option (`--verbose`) is dropped rather than opened as a file.
     let paths: Vec<PathBuf> = args
         .into_iter()
-        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .filter_map(|p| match std::fs::canonicalize(&p) {
+            Ok(path) => Some(path),
+            Err(_) if p.to_string_lossy().starts_with('-') => None,
+            Err(_) => std::path::absolute(&p).ok(),
+        })
         .collect();
 
     app.run(move |cx| {
