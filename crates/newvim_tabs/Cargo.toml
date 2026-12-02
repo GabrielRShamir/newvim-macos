@@ -1,0 +1,16 @@
+[package]
+name = "newvim_tabs"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-or-later"
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/newvim_tabs.rs"
+doctest = false
+
+[dependencies]
+newvim_panes.workspace = true

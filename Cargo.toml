@@ -55,7 +55,10 @@ members = [
     "crates/net",
     "crates/newvim",
     "crates/newvim_import",
+    "crates/newvim_org",
     "crates/newvim_panes",
+    "crates/newvim_tabs",
+    "crates/newvim_tailscale",
     "crates/node_runtime",
     "crates/open_path_prompt",
     "crates/path",
@@ -114,7 +117,10 @@ edition = "2024"
 
 [workspace.dependencies]
 newvim_import = { path = "crates/newvim_import" }
+newvim_org = { path = "crates/newvim_org" }
 newvim_panes = { path = "crates/newvim_panes" }
+newvim_tabs = { path = "crates/newvim_tabs" }
+newvim_tailscale = { path = "crates/newvim_tailscale" }
 
 #
 # Workspace member crates
