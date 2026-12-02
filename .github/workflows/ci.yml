@@ -76,8 +76,20 @@ jobs:
       - name: Lint
         run: npx turbo run lint
 
-      - name: Test
+      - name: Test workspace
+        if: runner.os != 'Linux'
         run: npx turbo run test
+
+      - name: Test Linux app and extensions
+        if: runner.os == 'Linux'
+        # Linking every workspace test binary has crashed rust-lld on the standard runner.
+        run: cargo nextest run --locked -p newvim -p newvim_extensions --no-fail-fast
 
       - name: Build
         run: npx turbo run build --filter=newvim
+
+      - name: Report disk usage on Linux failure
+        if: failure() && runner.os == 'Linux'
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          if [ -d target ]; then du -sh target; fi

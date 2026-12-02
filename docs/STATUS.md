@@ -88,5 +88,7 @@ committed on this branch:
 
 Follow-up verification restored the file finder suite to CI. Ubuntu's earlier workspace
 test link failed with a linker bus error. Hosted jobs now disable Cargo incremental
-artifacts and development debug symbols to reduce runner disk usage. Linux and
-Windows remain non-blocking.
+artifacts and development debug symbols to reduce runner disk usage. After
+a second linker bus error, Ubuntu runs the NewVim app and extension tests.
+It still checks and lints the workspace and builds the app. macOS and Windows
+run the full workspace test suite. Linux and Windows remain non-blocking.
