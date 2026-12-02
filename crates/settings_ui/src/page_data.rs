@@ -74,11 +74,6 @@ fn essentials_page() -> SettingsPage {
     let mut items = Vec::new();
     for (title, page, fields) in [
         (
-            "Appearance",
-            appearance_page(),
-            &["theme$", "buffer_font_size", "ui_font_size"][..],
-        ),
-        (
             "Key Bindings",
             keymap_page(),
             &["base_keymap", "vim_mode", "helix_mode"][..],
@@ -87,6 +82,11 @@ fn essentials_page() -> SettingsPage {
             "Editing",
             editor_page(),
             &["autosave$", "relative_line_numbers"][..],
+        ),
+        (
+            "Appearance",
+            appearance_page(),
+            &["theme$", "buffer_font_size", "ui_font_size"][..],
         ),
     ] {
         items.push(SettingsPageItem::SectionHeader(title));
