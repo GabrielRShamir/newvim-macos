@@ -22,6 +22,8 @@ pub static MODULES: &[Module] = &[
     ),
     #[cfg(feature = "welcome")]
     newvim_welcome::MODULE,
+    #[cfg(feature = "playground")]
+    newvim_playground::MODULE,
     #[cfg(feature = "settings-ui")]
     Module::new(
         "settings-ui",

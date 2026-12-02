@@ -5638,6 +5638,7 @@ dependencies = [
  "menu",
  "newvim_import",
  "newvim_module",
+ "newvim_playground",
  "newvim_welcome",
  "node_runtime",
  "paths",
@@ -5694,6 +5695,21 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "newvim_playground"
+version = "0.1.0"
+dependencies = [
+ "command_palette",
+ "editor",
+ "gpui",
+ "language",
+ "newvim_module",
+ "settings",
+ "ui",
+ "workspace",
+ "zed_actions",
 ]
 
 [[package]]

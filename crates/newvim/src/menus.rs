@@ -146,9 +146,10 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Minimize", Minimize),
             MenuItem::action("Zoom", Zoom),
         ]),
-        Menu::new("Help").items([MenuItem::action(
-            "Show Default Key Bindings",
-            zed_actions::OpenDefaultKeymap,
-        )]),
+        Menu::new("Help").items([
+            #[cfg(feature = "playground")]
+            MenuItem::action("Key Binding Playground", newvim_playground::KeyPlayground),
+            MenuItem::action("Show Default Key Bindings", zed_actions::OpenDefaultKeymap),
+        ]),
     ]
 }

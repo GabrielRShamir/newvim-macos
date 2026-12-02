@@ -53,6 +53,15 @@ fn main() {
         paths::set_custom_data_dir(&args[flag + 1].to_string_lossy());
         args.drain(flag..=flag + 1);
     }
+    // `--action NAME` runs a command once the window is open, e.g.
+    // `newvim --action newvim::KeyPlayground`. May be given more than once.
+    let mut startup_actions = Vec::new();
+    while let Some(flag) = args.iter().position(|arg| arg == "--action")
+        && flag + 1 < args.len()
+    {
+        startup_actions.push(args[flag + 1].to_string_lossy().into_owned());
+        args.drain(flag..=flag + 1);
+    }
 
     // `newvim import FILE` translates another editor's config without opening a window.
     #[cfg(feature = "import")]
@@ -152,10 +161,25 @@ fn main() {
             cx.background_executor()
                 .spawn(async move { task.await.map(|_| ()) })
         };
-        cx.spawn(async move |_| {
+        cx.spawn(async move |cx| {
             if let Err(e) = open.await {
                 log::error!("failed to open window: {e:#}");
             }
+            cx.update(|cx| {
+                let Some(window) = cx.active_window() else {
+                    return;
+                };
+                for name in startup_actions {
+                    match cx.build_action(&name, None) {
+                        Ok(action) => {
+                            window
+                                .update(cx, |_, window, cx| window.dispatch_action(action, cx))
+                                .ok();
+                        }
+                        Err(error) => log::error!("--action {name}: {error}"),
+                    }
+                }
+            });
         })
         .detach();
         cx.activate(true);

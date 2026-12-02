@@ -59,6 +59,7 @@ members = [
     "crates/newvim_module",
     "crates/newvim_org",
     "crates/newvim_panes",
+    "crates/newvim_playground",
     "crates/newvim_tabs",
     "crates/newvim_tailscale",
     "crates/newvim_welcome",
@@ -129,6 +130,7 @@ newvim_import = { path = "crates/newvim_import" }
 newvim_module = { path = "crates/newvim_module" }
 newvim_org = { path = "crates/newvim_org" }
 newvim_panes = { path = "crates/newvim_panes" }
+newvim_playground = { path = "crates/newvim_playground" }
 newvim_tabs = { path = "crates/newvim_tabs" }
 newvim_tailscale = { path = "crates/newvim_tailscale" }
 newvim_welcome = { path = "crates/newvim_welcome" }

@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 # One feature per module (docs/adr/0001). `--no-default-features` is the core editor.
-default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import"]
+default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground"]
 # Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
 syntax = ["languages/load-grammars"]
 vim = ["dep:vim", "dep:vim_mode_setting"]
@@ -23,6 +23,8 @@ theme-selector = ["dep:theme_selector"]
 keymap-editor = ["dep:keymap_editor"]
 settings-ui = ["dep:settings_ui"]
 import = ["dep:newvim_import"]
+# "Change…" in the playground opens the key bindings window on that action.
+playground = ["dep:newvim_playground", "keymap-editor"]
 # The editing style page needs Vim mode to exist so it can switch to it.
 welcome = ["dep:newvim_welcome", "vim"]
 
@@ -46,6 +48,7 @@ log.workspace = true
 menu.workspace = true
 newvim_import = { workspace = true, optional = true }
 newvim_module.workspace = true
+newvim_playground = { workspace = true, optional = true }
 newvim_welcome = { workspace = true, optional = true }
 node_runtime.workspace = true
 paths.workspace = true
