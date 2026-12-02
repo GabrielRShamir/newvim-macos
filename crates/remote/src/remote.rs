@@ -25,3 +25,22 @@ pub use transport::mock::{
     MOCK_STDIO_FRAME_HEX, MockConnection, MockConnectionOptions, MockConnectionRegistry,
     MockDelegate,
 };
+
+/// Basename of the installed server, before the channel and version suffix.
+pub const SERVER_BINARY_NAME: &str = "newvim-remote-server";
+
+/// The version printed by the remote binary and used to locate it on the host.
+pub fn server_version(
+    channel: release_channel::ReleaseChannel,
+    version: &semver::Version,
+) -> String {
+    match channel {
+        release_channel::ReleaseChannel::Dev | release_channel::ReleaseChannel::Nightly => {
+            if let Some(commit) = option_env!("NEWVIM_REMOTE_COMMIT") {
+                return commit.to_owned();
+            }
+        }
+        _ => {}
+    }
+    version.to_string()
+}

@@ -219,13 +219,11 @@ impl WslRemoteConnection {
         version: Version,
         cx: &mut AsyncApp,
     ) -> Result<Arc<RelPath>> {
-        let version_str = match release_channel {
-            ReleaseChannel::Dev => "build".to_string(),
-            _ => version.to_string(),
-        };
+        let version_str = crate::server_version(release_channel, &version);
 
         let binary_name = format!(
-            "zed-remote-server-{}-{}",
+            "{}-{}-{}",
+            crate::SERVER_BINARY_NAME,
             release_channel.dev_name(),
             version_str
         );
@@ -242,9 +240,9 @@ impl WslRemoteConnection {
         }
 
         let binary_exists_on_server = self
-            .run_wsl_command(&dst_path.display(PathStyle::Unix), &["version"])
+            .run_wsl_command_with_output(&dst_path.display(PathStyle::Unix), &["version"])
             .await
-            .is_ok();
+            .is_ok_and(|reported| reported.trim() == version_str);
 
         #[cfg(any(debug_assertions, feature = "build-remote-server-binary"))]
         if let Some(remote_server_path) = super::build_remote_server_from_source(
@@ -274,10 +272,7 @@ impl WslRemoteConnection {
             return Ok(dst_path.into());
         }
 
-        let wanted_version = match release_channel {
-            ReleaseChannel::Nightly | ReleaseChannel::Dev => None,
-            _ => Some(cx.update(|cx| AppVersion::global(cx))),
-        };
+        let wanted_version = Some(version);
 
         let src_path = delegate
             .download_server_binary_locally(self.platform, release_channel, wanted_version, cx)
