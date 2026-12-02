@@ -1,0 +1,30 @@
+# From Zed's .config/nextest.toml, keeping only overrides for packages NewVim vendors.
+# nextest rejects filters naming packages that don't exist, so re-add entries
+# (e.g. for vim, extension_host) when those crates are vendored.
+[profile.default]
+slow-timeout = { period = "60s", terminate-after = 1 }
+
+[test-groups]
+sequential-db-tests = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'package(db)'
+test-group = 'sequential-db-tests'
+
+# Run slowest tests first.
+[[profile.default.overrides]]
+filter = 'package(worktree) and test(test_random_worktree_changes)'
+priority = 100
+
+# Extended timeouts for tests that were timing out at 60s
+[[profile.default.overrides]]
+filter = 'test(test_rainbow_bracket_highlights) or test(test_wrapped_invisibles_drawing) or test(test_random_diagnostics_blocks)'
+slow-timeout = { period = "300s", terminate-after = 1 }
+
+[[profile.default.overrides]]
+filter = 'package(editor) and test(test_random_split_editor)'
+slow-timeout = { period = "300s", terminate-after = 1 }
+
+[[profile.default.overrides]]
+filter = 'package(editor) and test(test_random_blocks)'
+slow-timeout = { period = "300s", terminate-after = 1 }

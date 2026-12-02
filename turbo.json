@@ -1,0 +1,139 @@
+{
+  "$schema": "https://turborepo.dev/schema.json",
+  "futureFlags": {
+    "experimentalCargoWorkspaces": true,
+    "experimentalTaskCommand": true
+  },
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/assets/**",
+        "$TURBO_ROOT$/crates/newvim/RELEASE_CHANNEL",
+        "$TURBO_ROOT$/.cargo/config.toml"
+      ],
+      "env": [
+        "ZED_RELEASE_CHANNEL",
+        "DEVELOPER_DIR",
+        "SDKROOT",
+        "MACOSX_DEPLOYMENT_TARGET",
+        "GPUI_SHADERS_BYTES",
+        "GPUI_LEAK_DETECTION",
+        "GPUI_FXC_PATH",
+        "ZTRACING",
+        "ZTRACING_WITH_MEMORY",
+        "TRACK_THREAD_BORROWS",
+        "ZED_BUNDLE",
+        "ZED_CLIENT_CHECKSUM_SEED",
+        "ZED_MINIDUMP_ENDPOINT"
+      ]
+    },
+    "check": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/assets/**",
+        "$TURBO_ROOT$/crates/newvim/RELEASE_CHANNEL",
+        "$TURBO_ROOT$/.cargo/config.toml"
+      ],
+      "env": [
+        "ZED_RELEASE_CHANNEL",
+        "DEVELOPER_DIR",
+        "SDKROOT",
+        "MACOSX_DEPLOYMENT_TARGET",
+        "GPUI_SHADERS_BYTES",
+        "GPUI_LEAK_DETECTION",
+        "GPUI_FXC_PATH",
+        "ZTRACING",
+        "ZTRACING_WITH_MEMORY",
+        "TRACK_THREAD_BORROWS",
+        "ZED_BUNDLE",
+        "ZED_CLIENT_CHECKSUM_SEED",
+        "ZED_MINIDUMP_ENDPOINT"
+      ]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/assets/**",
+        "$TURBO_ROOT$/crates/newvim/RELEASE_CHANNEL",
+        "$TURBO_ROOT$/.cargo/config.toml"
+      ],
+      "env": [
+        "ZED_RELEASE_CHANNEL",
+        "DEVELOPER_DIR",
+        "SDKROOT",
+        "MACOSX_DEPLOYMENT_TARGET",
+        "GPUI_SHADERS_BYTES",
+        "GPUI_LEAK_DETECTION",
+        "GPUI_FXC_PATH",
+        "ZTRACING",
+        "ZTRACING_WITH_MEMORY",
+        "TRACK_THREAD_BORROWS",
+        "ZED_BUNDLE",
+        "ZED_CLIENT_CHECKSUM_SEED",
+        "ZED_MINIDUMP_ENDPOINT"
+      ]
+    },
+    "lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/assets/**",
+        "$TURBO_ROOT$/crates/newvim/RELEASE_CHANNEL",
+        "$TURBO_ROOT$/.cargo/config.toml",
+        "$TURBO_ROOT$/clippy.toml"
+      ],
+      "env": [
+        "ZED_RELEASE_CHANNEL",
+        "DEVELOPER_DIR",
+        "SDKROOT",
+        "MACOSX_DEPLOYMENT_TARGET",
+        "GPUI_SHADERS_BYTES",
+        "GPUI_LEAK_DETECTION",
+        "GPUI_FXC_PATH",
+        "ZTRACING",
+        "ZTRACING_WITH_MEMORY",
+        "TRACK_THREAD_BORROWS",
+        "ZED_BUNDLE",
+        "ZED_CLIENT_CHECKSUM_SEED",
+        "ZED_MINIDUMP_ENDPOINT"
+      ]
+    },
+    "format": {
+      "cache": false
+    },
+    "newvim-workspace#test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/assets/**",
+        "$TURBO_ROOT$/crates/newvim/RELEASE_CHANNEL",
+        "$TURBO_ROOT$/.cargo/config.toml",
+        "$TURBO_ROOT$/.config/nextest.toml"
+      ],
+      "env": [
+        "ZED_RELEASE_CHANNEL",
+        "DEVELOPER_DIR",
+        "SDKROOT",
+        "MACOSX_DEPLOYMENT_TARGET",
+        "GPUI_SHADERS_BYTES",
+        "GPUI_LEAK_DETECTION",
+        "GPUI_FXC_PATH",
+        "ZTRACING",
+        "ZTRACING_WITH_MEMORY",
+        "TRACK_THREAD_BORROWS",
+        "ZED_BUNDLE",
+        "ZED_CLIENT_CHECKSUM_SEED",
+        "ZED_MINIDUMP_ENDPOINT"
+      ],
+      "command": [
+        "cargo",
+        "nextest",
+        "run",
+        "--workspace",
+        "--locked",
+        "--exclude",
+        "file_finder",
+        "--no-fail-fast"
+      ]
+    }
+  }
+}

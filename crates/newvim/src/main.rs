@@ -88,15 +88,23 @@ fn main() {
 
         load_keymap(cx);
         cx.on_action(|_: &zed_actions::Quit, cx| cx.quit());
-        cx.set_menus(vec![Menu::new("NewVim").items([MenuItem::action("Quit NewVim", zed_actions::Quit)])]);
+        cx.set_menus(vec![
+            Menu::new("NewVim").items([MenuItem::action("Quit NewVim", zed_actions::Quit)]),
+        ]);
 
         let open = if paths.is_empty() {
-            workspace::open_new(OpenOptions::default(), app_state, cx, |workspace, window, cx| {
-                editor::Editor::new_file(workspace, &Default::default(), window, cx);
-            })
+            workspace::open_new(
+                OpenOptions::default(),
+                app_state,
+                cx,
+                |workspace, window, cx| {
+                    editor::Editor::new_file(workspace, &Default::default(), window, cx);
+                },
+            )
         } else {
             let task = workspace::open_paths(&paths, app_state, OpenOptions::default(), cx);
-            cx.background_executor().spawn(async move { task.await.map(|_| ()) })
+            cx.background_executor()
+                .spawn(async move { task.await.map(|_| ()) })
         };
         cx.spawn(async move |_| {
             if let Err(e) = open.await {
@@ -140,4 +148,3 @@ fn build_window_options(_display: Option<uuid::Uuid>, _cx: &mut App) -> WindowOp
         ..Default::default()
     }
 }
-

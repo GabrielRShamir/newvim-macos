@@ -30,7 +30,9 @@ fn compile_time_release_channel_name() -> String {
 
 #[cfg(not(__do_not_set_zed_release_channel))]
 fn compile_time_release_channel_name() -> String {
-    include_str!("../../newvim/RELEASE_CHANNEL").trim().to_string()
+    include_str!("../../newvim/RELEASE_CHANNEL")
+        .trim()
+        .to_string()
 }
 
 #[doc(hidden)]

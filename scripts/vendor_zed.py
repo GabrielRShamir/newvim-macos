@@ -74,6 +74,7 @@ text = re.sub(r'(?m)^([A-Za-z0-9_-]+) = \{ path = "(crates|tooling)/[^"]+".*\n',
 text = re.sub(r"(?m)^scratch = \{ path = .*\n", "", text)
 text = re.sub(r"(?s)\n\[workspace\.metadata\.dylint\].*?(?=\n\[|\Z)", "\n", text)
 text = text.replace("[workspace.dependencies]\n", "[workspace.dependencies]\nnewvim_panes = { path = \"crates/newvim_panes\" }\n", 1)
+text = text.replace("[workspace.package]\n", "[workspace.metadata]\nname = \"newvim-workspace\"\n\n[workspace.package]\n", 1)
 (dst / "Cargo.toml").write_text(text)
 
 # Small source patches that make vendored crates stand alone without Zed's `zed` crate.
@@ -86,5 +87,6 @@ for path, old, new in PATCHES:
     s = f.read_text()
     assert old in s or new in s, f"patch target moved upstream: {path}: {old}"
     f.write_text(s.replace(old, new))
+    subprocess.run(["rustfmt", "--edition", "2024", str(f)], check=True)
 
 print(f"vendored {len(seen)} of {len(pkgs)} crates")
