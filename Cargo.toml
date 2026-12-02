@@ -41,6 +41,7 @@ members = [
     "crates/grammars",
     "crates/http_client",
     "crates/icons",
+    "crates/image_viewer",
     "crates/json_schema_store",
     "crates/keymap_editor",
     "crates/language",
@@ -49,6 +50,7 @@ members = [
     "crates/languages",
     "crates/lsp",
     "crates/markdown",
+    "crates/markdown_preview",
     "crates/menu",
     "crates/mermaid_render",
     "crates/migrator",
@@ -63,8 +65,8 @@ members = [
     "crates/newvim_panes",
     "crates/newvim_playground",
     "crates/newvim_tabs",
-    "crates/newvim_tailnet",
     "crates/newvim_tabs_ui",
+    "crates/newvim_tailnet",
     "crates/newvim_tailscale",
     "crates/newvim_welcome",
     "crates/node_runtime",
@@ -260,6 +262,8 @@ which_key = { path = "crates/which_key" }
 theme_selector = { path = "crates/theme_selector" }
 notifications = { path = "crates/notifications" }
 keymap_editor = { path = "crates/keymap_editor" }
+image_viewer = { path = "crates/image_viewer" }
+markdown_preview = { path = "crates/markdown_preview" }
 
 #
 # External crates

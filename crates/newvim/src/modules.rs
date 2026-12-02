@@ -30,6 +30,11 @@ pub static MODULES: &[Module] = &[
     newvim_tailnet::MODULE,
     #[cfg(feature = "tabs")]
     newvim_tabs_ui::MODULE,
+    #[cfg(feature = "previews")]
+    Module::new("previews", "Images and rendered Markdown", |cx| {
+        image_viewer::init(cx);
+        markdown_preview::init(cx);
+    }),
     #[cfg(feature = "settings-ui")]
     Module::new(
         "settings-ui",

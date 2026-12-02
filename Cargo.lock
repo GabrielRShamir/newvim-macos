@@ -4222,6 +4222,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "image_viewer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "db",
+ "editor",
+ "file_icons",
+ "fs",
+ "gpui",
+ "language",
+ "log",
+ "menu",
+ "project",
+ "settings",
+ "theme",
+ "theme_settings",
+ "ui",
+ "util",
+ "workspace",
+]
+
+[[package]]
 name = "imagesize"
 version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5185,6 +5207,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "markdown_preview"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "buffer_diff",
+ "db",
+ "editor",
+ "fs",
+ "gpui",
+ "language",
+ "log",
+ "markdown",
+ "project",
+ "serde_json",
+ "settings",
+ "theme",
+ "theme_settings",
+ "ui",
+ "urlencoding",
+ "util",
+ "workspace",
+ "zed_actions",
+]
+
+[[package]]
 name = "markup5ever"
 version = "0.39.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5634,10 +5681,12 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "http_client",
+ "image_viewer",
  "keymap_editor",
  "language",
  "languages",
  "log",
+ "markdown_preview",
  "menu",
  "newvim_extensions",
  "newvim_import",

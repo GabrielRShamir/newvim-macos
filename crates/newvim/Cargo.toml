@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 # One feature per module (docs/adr/0001). `--no-default-features` is the core editor.
-default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tailscale", "org", "tabs"]
+default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tailscale", "org", "tabs", "previews"]
 # Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
 syntax = ["languages/load-grammars"]
 # Grammars compiled to WASM (from extensions). Adds wasmtime, about 6.7 MB. Off by default.
@@ -37,6 +37,7 @@ playground = ["dep:newvim_playground", "keymap-editor"]
 welcome = ["dep:newvim_welcome", "vim"]
 # Bonsplit-style tab and pane policies (the `tabs.preset` setting) over the workspace.
 tabs = ["dep:newvim_tabs_ui"]
+previews = ["dep:image_viewer", "dep:markdown_preview"]
 
 [dependencies]
 collections.workspace = true
@@ -52,10 +53,12 @@ go_to_line.workspace = true
 gpui.workspace = true
 gpui_platform = { workspace = true, features = ["font-kit"] }
 http_client.workspace = true
+image_viewer = { workspace = true, optional = true }
 keymap_editor = { workspace = true, optional = true }
 language.workspace = true
 languages.workspace = true
 log.workspace = true
+markdown_preview = { workspace = true, optional = true }
 menu.workspace = true
 newvim_extensions = { workspace = true, optional = true }
 newvim_import = { workspace = true, optional = true }

@@ -132,6 +132,13 @@ fn menus() -> Vec<Menu> {
         ]),
         Menu::new("View").items([
             MenuItem::action("Command Palette…", zed_actions::command_palette::Toggle),
+            #[cfg(feature = "previews")]
+            MenuItem::action("Markdown Preview", markdown_preview::OpenPreview),
+            #[cfg(feature = "previews")]
+            MenuItem::action(
+                "Markdown Preview to the Side",
+                markdown_preview::OpenPreviewToTheSide,
+            ),
             MenuItem::separator(),
             MenuItem::action(
                 "Zoom In",
