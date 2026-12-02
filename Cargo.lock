@@ -6104,6 +6104,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "newvim_import"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "newvim_panes"
 version = "0.1.0"
 dependencies = [
