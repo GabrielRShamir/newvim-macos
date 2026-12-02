@@ -155,3 +155,28 @@ build and its engine is created on the first parse, although nothing loads a WAS
 4. Should a language whose `grammar` is not built in be rejected at scan time? That needs
    the native grammar list, which is in a gpui-side crate. The alternative is to report it
    when it is applied.
+
+## Status of the integration (2026-12-02)
+
+Done and checked in the running app:
+
+- `crates/newvim/src/extensions.rs` (Cargo feature `extensions`, on by default) scans
+  `<config>/extensions`, applies themes, icon themes, languages (built-in grammars),
+  snippets and keymaps, and watches the folder. A change unloads and reloads only the
+  extensions that changed. Checked: a scaffolded theme applies at startup, and saving an
+  edit to its JSON recolours the open window.
+- `newvim ext new <name> [--theme] [--language] [--snippets] [--keymap] [--tasks]`,
+  `newvim ext list`, `newvim ext path`.
+- A theme whose name collides with an existing theme is refused (unloading removes by
+  name and would take the built-in theme with it). Problems are shown in one notification.
+- WASM grammars are behind the `wasm-grammars` feature, off by default: 6.7 MB of the
+  stripped binary. Without it the app has no `wasmtime` in its dependency tree.
+
+Not done:
+
+- Code extensions (level c). Deferred on the measured cost and the size of the port; see
+  "Recommendation" above. This is an open decision for the user.
+- Extension-wide `tasks.json`: `TaskStore::update_user_tasks` is not public. Tasks inside a
+  language folder (`languages/<name>/tasks.json`, Zed's convention) do load. The scaffold
+  still writes a top-level `tasks.json` for `--tasks`; the app reports it as unsupported.
+- An extensions list in the UI. `newvim ext list` is the only listing.

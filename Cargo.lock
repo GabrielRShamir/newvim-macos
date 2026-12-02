@@ -5621,6 +5621,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "assets",
+ "collections",
  "command_palette",
  "db",
  "editor",
@@ -5636,6 +5637,7 @@ dependencies = [
  "languages",
  "log",
  "menu",
+ "newvim_extensions",
  "newvim_import",
  "newvim_module",
  "newvim_playground",
@@ -5650,6 +5652,7 @@ dependencies = [
  "session",
  "settings",
  "settings_ui",
+ "snippet_provider",
  "theme",
  "theme_selector",
  "theme_settings",

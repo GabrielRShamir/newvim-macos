@@ -5,6 +5,8 @@
 //! This file wires the core together. Features live in modules (`modules.rs`).
 
 mod config;
+#[cfg(feature = "extensions")]
+mod extensions;
 #[cfg(feature = "import")]
 mod import;
 mod menus;
@@ -69,6 +71,21 @@ fn main() {
         std::process::exit(import::run_cli(&args[1..]).into());
     }
 
+    // `newvim ext new|list|path` manages the local extensions folder.
+    #[cfg(feature = "extensions")]
+    if args.first().is_some_and(|arg| arg == "ext") {
+        let args: Vec<String> = args[1..]
+            .iter()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        let code = newvim_extensions::run_cli(
+            &args,
+            &extensions::extensions_dir(),
+            &mut std::io::stdout(),
+        );
+        std::process::exit(code);
+    }
+
     let app = gpui_platform::application().with_assets(assets::Assets);
     let app_db = AppDatabase::new();
     let session = app.background_executor().spawn(Session::new(
@@ -123,6 +140,7 @@ fn main() {
             move |cx| languages.set_theme(theme::ActiveTheme::theme(cx).clone())
         })
         .detach();
+        snippet_provider::init(cx);
         editor::init(cx);
         workspace::init(app_state.clone(), cx);
         search::init(cx);
@@ -135,6 +153,8 @@ fn main() {
 
         // After every action is registered, so key bindings can refer to all of them.
         config::init(fs.clone(), modules::MODULES, cx);
+        #[cfg(feature = "extensions")]
+        extensions::init(app_state.languages.clone(), fs.clone(), cx);
         menus::init(APP_VERSION, cx);
         register_file_actions(cx);
         cx.observe_new(|workspace: &mut Workspace, window, cx| {

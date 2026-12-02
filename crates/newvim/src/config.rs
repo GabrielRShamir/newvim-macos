@@ -40,6 +40,8 @@ struct KeymapState {
     modules: &'static [Module],
     inputs: KeymapInputs,
     user_keymap: String,
+    /// Keymap files contributed by extensions, loaded after `keymaps/` and before `keymap.json`.
+    extension_keymaps: Vec<std::path::PathBuf>,
 }
 
 impl Global for KeymapState {}
@@ -66,6 +68,7 @@ pub fn init(fs: Arc<dyn Fs>, modules: &'static [Module], cx: &mut App) {
         modules,
         inputs: keymap_inputs(modules, cx),
         user_keymap: std::fs::read_to_string(keymap_path).unwrap_or_default(),
+        extension_keymaps: Vec::new(),
     });
     reload_keymaps(cx);
 
@@ -149,11 +152,19 @@ fn apply_settings(content: &str, cx: &mut App) {
     }
 }
 
+/// Replace the keymap files that extensions contribute, and rebind if they changed.
+#[cfg(feature = "extensions")]
+pub fn set_extension_keymaps(files: Vec<std::path::PathBuf>, cx: &mut App) {
+    cx.global_mut::<KeymapState>().extension_keymaps = files;
+    reload_keymaps(cx);
+}
+
 /// Rebind everything: built-in keymap, base keymap, modules, extra files, then the user's file.
 /// Later bindings win, so the user's own file always has the last word.
 pub fn reload_keymaps(cx: &mut App) {
     let state = cx.global::<KeymapState>();
     let (modules, user_keymap) = (state.modules, state.user_keymap.clone());
+    let extension_keymaps = state.extension_keymaps.clone();
     let mut problems: Vec<String> = Vec::new();
 
     cx.clear_key_bindings();
@@ -195,7 +206,7 @@ pub fn reload_keymaps(cx: &mut App) {
         })
         .collect();
     extra.sort();
-    for path in extra {
+    for path in extra.into_iter().chain(extension_keymaps) {
         let name = path
             .file_name()
             .unwrap_or_default()
