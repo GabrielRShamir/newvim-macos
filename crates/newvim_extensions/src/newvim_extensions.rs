@@ -16,6 +16,11 @@ use std::path::{Component, Path, PathBuf};
 mod cli;
 pub use cli::run_cli;
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod install;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use install::install;
+
 #[cfg(test)]
 mod tests;
 

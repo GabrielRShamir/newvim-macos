@@ -5711,6 +5711,7 @@ dependencies = [
  "theme",
  "theme_selector",
  "theme_settings",
+ "ui",
  "util",
  "uuid",
  "vim",
@@ -5726,6 +5727,7 @@ dependencies = [
 name = "newvim_extensions"
 version = "0.1.0"
 dependencies = [
+ "rustix",
  "serde",
  "serde_json_lenient",
  "tempfile",

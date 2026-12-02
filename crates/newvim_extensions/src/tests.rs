@@ -25,6 +25,98 @@ fn ids(extensions: &[&Extension]) -> Vec<String> {
 
 const MINIMAL: &str = "id = \"a\"\nname = \"A\"\nversion = \"1.0.0\"\n";
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn install_publishes_a_scan_ready_copy_and_preserves_existing_folders() {
+    let root = TempDir::new().unwrap();
+    let source = scaffold(root.path(), "local-theme", &[Kind::Theme]).unwrap();
+    let dest = root.path().join("extensions");
+    fs::create_dir_all(dest.join("local-theme")).unwrap();
+
+    assert_eq!(
+        install(&source, &dest).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read_dir(dest.join("local-theme")).unwrap().count(), 0);
+    assert_eq!(fs::read_dir(&dest).unwrap().count(), 1);
+    fs::remove_dir(dest.join("local-theme")).unwrap();
+
+    assert_eq!(install(&source, &dest).unwrap(), "local-theme");
+    let found = scan(&dest).unwrap();
+    assert!(found.errors.is_empty());
+    let installed = &found.extensions[0];
+    let relative = Path::new("themes/local-theme.json");
+    assert_eq!(
+        installed.files.themes,
+        [dest.join("local-theme").join(relative)]
+    );
+    assert_eq!(
+        fs::read(&installed.files.themes[0]).unwrap(),
+        fs::read(source.join(relative)).unwrap()
+    );
+    fs::rename(&installed.dir, dest.join("renamed")).unwrap();
+    assert_eq!(
+        install(&source, &dest).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(fs::read_dir(&dest).unwrap().count(), 1);
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[test]
+fn install_cleans_up_rejected_extensions() {
+    let root = TempDir::new().unwrap();
+    let source = root.path().join("source");
+    let dest = root.path().join("extensions");
+    fs::create_dir(&source).unwrap();
+    assert!(
+        install(&source, &dest)
+            .unwrap_err()
+            .to_string()
+            .contains(MANIFEST)
+    );
+    assert!(!dest.exists());
+    for (manifest, reason) in [
+        ("broken".to_owned(), "invalid extension.toml"),
+        (
+            format!("{MINIMAL}snippets = \"../outside.json\""),
+            "leaves the extension folder",
+        ),
+        (
+            format!("{MINIMAL}[language_servers.foo]"),
+            "requires code extension support",
+        ),
+        (
+            MINIMAL.replace("\"a\"", "\"../escape\""),
+            "Invalid extension ID",
+        ),
+    ] {
+        write(&source.join(MANIFEST), &manifest);
+        assert!(
+            install(&source, &dest)
+                .unwrap_err()
+                .to_string()
+                .contains(reason)
+        );
+        assert_eq!(fs::read_dir(&dest).unwrap().count(), 0);
+    }
+
+    write(&source.join(MANIFEST), MINIMAL);
+    let nested_dest = source.join("extensions");
+    assert_eq!(
+        install(&source, &nested_dest).unwrap_err().kind(),
+        io::ErrorKind::InvalidInput
+    );
+    assert_eq!(fs::read_dir(&nested_dest).unwrap().count(), 0);
+
+    std::os::unix::fs::symlink(root.path(), source.join("link")).unwrap();
+    assert_eq!(
+        install(&source, &dest).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    assert_eq!(fs::read_dir(&dest).unwrap().count(), 0);
+}
+
 #[test]
 fn scaffolded_theme_extension_round_trips_through_scan() {
     let root = TempDir::new().unwrap();
