@@ -1,20 +1,35 @@
 //! NewVim: a plain text editor built from Zed's editor crates.
 //! No AI, no collaboration, no telemetry, no sign-in. The only HTTP client linked in is
 //! `BlockedHttpClient`, which refuses every request (see docs/adr/0002).
+//!
+//! This file wires the core together. Features live in modules (`modules.rs`).
+
+mod config;
+mod menus;
+mod modules;
 
 use std::{path::PathBuf, sync::Arc};
 
 use db::{AppDatabase, kvp::KeyValueStore};
 use fs::{Fs, RealFs};
-use gpui::{App, AppContext as _, Menu, MenuItem, TitlebarOptions, WindowOptions, point, px};
+use gpui::{
+    App, AppContext as _, TaskExt as _, TitlebarOptions, WindowOptions, actions, point, px,
+};
 use http_client::{BlockedHttpClient, HttpClientWithUrl};
 use language::LanguageRegistry;
 use node_runtime::NodeRuntime;
 use session::{AppSession, Session};
-use settings::KeymapFile;
-use workspace::{AppState, OpenOptions};
+use workspace::{AppState, OpenOptions, Workspace};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+
+actions!(
+    newvim,
+    [
+        /// Shows every setting with its default value.
+        OpenDefaultSettings,
+    ]
+);
 
 fn main() {
     // `util::shell_env` re-runs this binary with `--printenv` to capture the login shell's env.
@@ -25,6 +40,16 @@ fn main() {
     zlog::init();
     zlog::init_output_stdout();
 
+    // `--user-data-dir DIR` keeps settings, key bindings and state under DIR: a portable
+    // install, or a throwaway profile for testing.
+    let mut args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    if let Some(flag) = args.iter().position(|arg| arg == "--user-data-dir")
+        && flag + 1 < args.len()
+    {
+        paths::set_custom_data_dir(&args[flag + 1].to_string_lossy());
+        args.drain(flag..=flag + 1);
+    }
+
     let app = gpui_platform::application().with_assets(assets::Assets);
     let app_db = AppDatabase::new();
     let session = app.background_executor().spawn(Session::new(
@@ -32,8 +57,8 @@ fn main() {
         KeyValueStore::from_app_db(&app_db),
     ));
     let fs = RealFs::new(None, app.background_executor());
-    let paths: Vec<PathBuf> = std::env::args_os()
-        .skip(1)
+    let paths: Vec<PathBuf> = args
+        .into_iter()
         .filter_map(|p| std::fs::canonicalize(p).ok())
         .collect();
 
@@ -70,18 +95,38 @@ fn main() {
 
         project::Project::init(cx);
         theme_settings::init(theme::LoadThemes::All(Box::new(assets::Assets)), cx);
+        // Syntax colors come from the theme; hand it to the languages now and on change.
+        app_state
+            .languages
+            .set_theme(theme::ActiveTheme::theme(cx).clone());
+        cx.observe_global::<theme::GlobalTheme>({
+            let languages = app_state.languages.clone();
+            move |cx| languages.set_theme(theme::ActiveTheme::theme(cx).clone())
+        })
+        .detach();
         editor::init(cx);
         workspace::init(app_state.clone(), cx);
         search::init(cx);
         go_to_line::init(cx);
         file_finder::init(cx);
         command_palette::init(cx);
+        for module in modules::MODULES {
+            (module.init)(cx);
+        }
 
-        load_keymap(cx);
-        cx.on_action(|_: &zed_actions::Quit, cx| cx.quit());
-        cx.set_menus(vec![
-            Menu::new("NewVim").items([MenuItem::action("Quit NewVim", zed_actions::Quit)]),
-        ]);
+        // After every action is registered, so key bindings can refer to all of them.
+        config::init(fs.clone(), modules::MODULES, cx);
+        menus::init(APP_VERSION, cx);
+        register_file_actions(cx);
+        cx.observe_new(|workspace: &mut Workspace, window, cx| {
+            let Some(window) = window else { return };
+            let cursor_position =
+                cx.new(|_| go_to_line::cursor_position::CursorPosition::new(workspace));
+            workspace.status_bar().update(cx, |status_bar, cx| {
+                status_bar.add_right_item(cursor_position, window, cx);
+            });
+        })
+        .detach();
 
         let open = if paths.is_empty() {
             workspace::open_new(
@@ -107,12 +152,41 @@ fn main() {
     });
 }
 
-fn load_keymap(cx: &mut App) {
-    // Zed's default keymap references actions from crates we don't ship; skip those bindings.
-    match KeymapFile::load_asset_allow_partial_failure(settings::DEFAULT_KEYMAP_PATH, cx) {
-        Ok(bindings) => cx.bind_keys(bindings),
-        Err(e) => log::error!("failed to load default keymap: {e:#}"),
-    }
+/// Actions that open the configuration files themselves, for people who prefer text.
+fn register_file_actions(cx: &mut App) {
+    cx.observe_new(|workspace: &mut Workspace, _, _| {
+        workspace
+            .register_action(|workspace, _: &zed_actions::OpenSettingsFile, window, cx| {
+                let path = paths::settings_file().clone();
+                workspace
+                    .open_abs_path(path, OpenOptions::default(), window, cx)
+                    .detach_and_log_err(cx);
+            })
+            .register_action(|workspace, _: &zed_actions::OpenKeymapFile, window, cx| {
+                let path = paths::keymap_file().clone();
+                workspace
+                    .open_abs_path(path, OpenOptions::default(), window, cx)
+                    .detach_and_log_err(cx);
+            })
+            .register_action(|workspace, _: &OpenDefaultSettings, window, cx| {
+                let text = settings::default_settings().into_owned();
+                config::open_read_only(workspace, "Default Settings", text, "JSONC", window, cx);
+            })
+            .register_action(
+                |workspace, _: &zed_actions::OpenDefaultKeymap, window, cx| {
+                    let text = settings::default_keymap().into_owned();
+                    config::open_read_only(
+                        workspace,
+                        "Default Key Bindings",
+                        text,
+                        "JSONC",
+                        window,
+                        cx,
+                    );
+                },
+            );
+    })
+    .detach();
 }
 
 fn load_embedded_fonts(cx: &App) {

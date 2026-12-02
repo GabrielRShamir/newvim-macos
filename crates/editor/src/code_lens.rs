@@ -1856,10 +1856,11 @@ mod tests {
         // lens row so the line is reserved while the resolve is in flight.
         // Those placeholder blocks add display height, so after scrolling to
         // the end the visible buffer-row range is slightly smaller than it
-        // would be without them, and lens row 60 is just outside it.
+        // would be without them. (Upstream expects 70..=90: its status bar holds the
+        // agent sidebar toggle and is one row taller, which pushes row 60 out.)
         assert_eq!(
             after_scroll_resolved,
-            HashSet::from_iter([70, 80, 90]),
+            HashSet::from_iter([60, 70, 80, 90]),
             "Only newly visible lenses at the bottom should be resolved, not middle ones"
         );
 

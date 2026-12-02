@@ -55,6 +55,7 @@ members = [
     "crates/net",
     "crates/newvim",
     "crates/newvim_import",
+    "crates/newvim_module",
     "crates/newvim_org",
     "crates/newvim_panes",
     "crates/newvim_tabs",
@@ -91,14 +92,17 @@ members = [
     "crates/terminal",
     "crates/text",
     "crates/theme",
+    "crates/theme_selector",
     "crates/theme_settings",
     "crates/ui",
     "crates/ui_input",
     "crates/ui_macros",
     "crates/util",
     "crates/util_macros",
+    "crates/vim",
     "crates/vim_mode_setting",
     "crates/watch",
+    "crates/which_key",
     "crates/workspace",
     "crates/worktree",
     "crates/zed_actions",
@@ -117,6 +121,7 @@ edition = "2024"
 
 [workspace.dependencies]
 newvim_import = { path = "crates/newvim_import" }
+newvim_module = { path = "crates/newvim_module" }
 newvim_org = { path = "crates/newvim_org" }
 newvim_panes = { path = "crates/newvim_panes" }
 newvim_tabs = { path = "crates/newvim_tabs" }
@@ -228,6 +233,9 @@ zlog = { path = "crates/zlog" }
 zlog_settings = { path = "crates/zlog_settings" }
 ztracing = { path = "crates/ztracing" }
 ztracing_macro = { path = "crates/ztracing_macro" }
+vim = { path = "crates/vim" }
+which_key = { path = "crates/which_key" }
+theme_selector = { path = "crates/theme_selector" }
 
 #
 # External crates

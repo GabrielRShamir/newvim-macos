@@ -1,0 +1,152 @@
+//! The menu bar. Everything a newcomer needs is reachable here without knowing a key
+//! binding; the menus show the current binding next to each item.
+
+use gpui::{App, Menu, MenuItem, OsAction, PromptLevel, actions};
+
+actions!(
+    newvim,
+    [
+        /// Hides the application.
+        Hide,
+        /// Hides every other application.
+        HideOthers,
+        /// Shows all hidden applications.
+        ShowAll,
+        /// Minimizes the active window.
+        Minimize,
+        /// Zooms the active window.
+        Zoom,
+    ]
+);
+
+pub fn init(version: &'static str, cx: &mut App) {
+    cx.on_action(|_: &zed_actions::Quit, cx| cx.quit());
+    cx.on_action(|_: &Hide, cx| cx.hide());
+    cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
+    cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
+    cx.on_action(|_: &Minimize, cx| {
+        if let Some(window) = cx.active_window() {
+            window
+                .update(cx, |_, window, _| window.minimize_window())
+                .ok();
+        }
+    });
+    cx.on_action(|_: &Zoom, cx| {
+        if let Some(window) = cx.active_window() {
+            window.update(cx, |_, window, _| window.zoom_window()).ok();
+        }
+    });
+    cx.on_action(move |_: &zed_actions::About, cx| {
+        if let Some(window) = cx.active_window() {
+            window
+                .update(cx, |_, window, cx| {
+                    let detail = "A plain text editor made of switchable modules.\nNo AI, no telemetry, no sign-in.";
+                    drop(window.prompt(PromptLevel::Info, &format!("NewVim {version}"), Some(detail), &["OK"], cx));
+                })
+                .ok();
+        }
+    });
+    cx.set_menus(menus());
+}
+
+fn menus() -> Vec<Menu> {
+    vec![
+        Menu::new("NewVim").items([
+            MenuItem::action("About NewVim", zed_actions::About),
+            MenuItem::separator(),
+            MenuItem::action("Settings…", zed_actions::OpenSettings),
+            MenuItem::action("Key Bindings…", zed_actions::OpenKeymap),
+            MenuItem::action("Theme…", zed_actions::theme_selector::Toggle::default()),
+            MenuItem::separator(),
+            MenuItem::action("Open Settings File", zed_actions::OpenSettingsFile),
+            MenuItem::action("Open Key Bindings File", zed_actions::OpenKeymapFile),
+            MenuItem::action("Show Default Settings", crate::OpenDefaultSettings),
+            MenuItem::separator(),
+            MenuItem::os_submenu("Services", gpui::SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Hide NewVim", Hide),
+            MenuItem::action("Hide Others", HideOthers),
+            MenuItem::action("Show All", ShowAll),
+            MenuItem::separator(),
+            MenuItem::action("Quit NewVim", zed_actions::Quit),
+        ]),
+        Menu::new("File").items([
+            MenuItem::action("New", workspace::NewFile),
+            MenuItem::action("New Window", workspace::NewWindow),
+            MenuItem::separator(),
+            MenuItem::action("Open…", workspace::Open::default()),
+            MenuItem::action("Go to File…", workspace::ToggleFileFinder::default()),
+            MenuItem::separator(),
+            MenuItem::action("Save", workspace::Save { save_intent: None }),
+            MenuItem::action("Save As…", workspace::SaveAs),
+            MenuItem::action("Save All", workspace::SaveAll { save_intent: None }),
+            MenuItem::separator(),
+            MenuItem::action(
+                "Close Tab",
+                workspace::CloseActiveItem {
+                    save_intent: None,
+                    close_pinned: false,
+                },
+            ),
+            MenuItem::action("Close Window", workspace::CloseWindow),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::os_action("Undo", editor::actions::Undo, OsAction::Undo),
+            MenuItem::os_action("Redo", editor::actions::Redo, OsAction::Redo),
+            MenuItem::separator(),
+            MenuItem::os_action("Cut", editor::actions::Cut, OsAction::Cut),
+            MenuItem::os_action("Copy", editor::actions::Copy, OsAction::Copy),
+            MenuItem::os_action("Paste", editor::actions::Paste, OsAction::Paste),
+            MenuItem::os_action(
+                "Select All",
+                editor::actions::SelectAll,
+                OsAction::SelectAll,
+            ),
+            MenuItem::separator(),
+            MenuItem::action("Find", zed_actions::buffer_search::Deploy::find()),
+            MenuItem::action(
+                "Find and Replace",
+                zed_actions::buffer_search::Deploy::replace(),
+            ),
+            MenuItem::action("Find in Folder", workspace::DeploySearch::default()),
+            MenuItem::separator(),
+            MenuItem::action("Toggle Comment", editor::actions::ToggleComments::default()),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Command Palette…", zed_actions::command_palette::Toggle),
+            MenuItem::separator(),
+            MenuItem::action(
+                "Zoom In",
+                zed_actions::IncreaseBufferFontSize { persist: false },
+            ),
+            MenuItem::action(
+                "Zoom Out",
+                zed_actions::DecreaseBufferFontSize { persist: false },
+            ),
+            MenuItem::action(
+                "Reset Zoom",
+                zed_actions::ResetBufferFontSize { persist: false },
+            ),
+            MenuItem::separator(),
+            MenuItem::action("Split Right", workspace::SplitRight::default()),
+            MenuItem::action("Split Down", workspace::SplitDown::default()),
+            MenuItem::action("Next Pane", workspace::ActivateNextPane),
+        ]),
+        Menu::new("Go").items([
+            MenuItem::action("Back", workspace::GoBack),
+            MenuItem::action("Forward", workspace::GoForward),
+            MenuItem::separator(),
+            MenuItem::action("Go to Line…", editor::actions::ToggleGoToLine),
+            MenuItem::action("Next Tab", workspace::ActivateNextItem::default()),
+            MenuItem::action("Previous Tab", workspace::ActivatePreviousItem::default()),
+        ]),
+        Menu::new("Window").items([
+            MenuItem::action("Minimize", Minimize),
+            MenuItem::action("Zoom", Zoom),
+        ]),
+        Menu::new("Help").items([MenuItem::action(
+            "Show Default Key Bindings",
+            zed_actions::OpenDefaultKeymap,
+        )]),
+    ]
+}
