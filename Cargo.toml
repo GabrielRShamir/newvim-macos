@@ -103,6 +103,7 @@ members = [
     "crates/syntax_theme",
     "crates/task",
     "crates/terminal",
+    "crates/terminal_view",
     "crates/text",
     "crates/theme",
     "crates/theme_selector",
@@ -237,6 +238,7 @@ sum_tree = { path = "crates/sum_tree" }
 syntax_theme = { path = "crates/syntax_theme" }
 task = { path = "crates/task" }
 terminal = { path = "crates/terminal" }
+terminal_view = { path = "crates/terminal_view" }
 text = { path = "crates/text" }
 theme = { path = "crates/theme" }
 theme_settings = { path = "crates/theme_settings" }

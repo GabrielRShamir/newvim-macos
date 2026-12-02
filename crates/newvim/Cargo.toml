@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 # One feature per module (docs/adr/0001). `--no-default-features` is the core editor.
-default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tailscale", "org", "tabs", "previews"]
+default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tailscale", "org", "tabs", "previews", "terminal"]
 # Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
 syntax = ["languages/load-grammars"]
 # Grammars compiled to WASM (from extensions). Adds wasmtime, about 6.7 MB. Off by default.
@@ -38,6 +38,7 @@ welcome = ["dep:newvim_welcome", "vim"]
 # Bonsplit-style tab and pane policies (the `tabs.preset` setting) over the workspace.
 tabs = ["dep:newvim_tabs_ui"]
 previews = ["dep:image_viewer", "dep:markdown_preview"]
+terminal = ["dep:terminal_view"]
 
 [dependencies]
 collections.workspace = true
@@ -79,6 +80,7 @@ session.workspace = true
 snippet_provider.workspace = true
 settings.workspace = true
 settings_ui = { workspace = true, optional = true }
+terminal_view = { workspace = true, optional = true }
 theme.workspace = true
 theme_selector = { workspace = true, optional = true }
 theme_settings.workspace = true

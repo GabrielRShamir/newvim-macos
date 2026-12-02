@@ -132,6 +132,8 @@ fn menus() -> Vec<Menu> {
         ]),
         Menu::new("View").items([
             MenuItem::action("Command Palette…", zed_actions::command_palette::Toggle),
+            #[cfg(feature = "terminal")]
+            MenuItem::action("Terminal", terminal_view::terminal_panel::Toggle),
             #[cfg(feature = "previews")]
             MenuItem::action("Markdown Preview", markdown_preview::OpenPreview),
             #[cfg(feature = "previews")]

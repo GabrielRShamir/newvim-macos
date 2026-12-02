@@ -5707,6 +5707,7 @@ dependencies = [
  "settings",
  "settings_ui",
  "snippet_provider",
+ "terminal_view",
  "theme",
  "theme_selector",
  "theme_settings",
@@ -9897,6 +9898,47 @@ checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix",
  "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "terminal_view"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-recursion",
+ "breadcrumbs",
+ "collections",
+ "db",
+ "dirs",
+ "editor",
+ "futures 0.3.34",
+ "gpui",
+ "itertools 0.14.0",
+ "language",
+ "log",
+ "menu",
+ "newvim_module",
+ "pretty_assertions",
+ "project",
+ "regex",
+ "release_channel",
+ "remote",
+ "rpc",
+ "schemars",
+ "semver",
+ "serde",
+ "serde_json",
+ "settings",
+ "shellexpand",
+ "shlex",
+ "task",
+ "terminal",
+ "theme",
+ "theme_settings",
+ "ui",
+ "util",
+ "workspace",
+ "zed_actions",
 ]
 
 [[package]]
