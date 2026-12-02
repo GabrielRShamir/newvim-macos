@@ -68,6 +68,7 @@ members = [
     "crates/paths",
     "crates/picker",
     "crates/picker_preview",
+    "crates/platform_title_bar",
     "crates/prettier",
     "crates/project",
     "crates/proto",
@@ -84,6 +85,7 @@ members = [
     "crates/settings_content",
     "crates/settings_json",
     "crates/settings_macros",
+    "crates/settings_ui",
     "crates/snippet",
     "crates/snippet_provider",
     "crates/sqlez",
@@ -240,6 +242,8 @@ which_key = { path = "crates/which_key" }
 theme_selector = { path = "crates/theme_selector" }
 notifications = { path = "crates/notifications" }
 keymap_editor = { path = "crates/keymap_editor" }
+settings_ui = { path = "crates/settings_ui" }
+platform_title_bar = { path = "crates/platform_title_bar" }
 
 #
 # External crates
