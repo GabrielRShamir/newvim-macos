@@ -15,7 +15,7 @@
   // The name of a base set of key bindings to use.
   // This setting can take the following values:
   //
-  // 1. "NewVim"
+  // 1. "Zed" (the built-in NewVim keymap identifier)
   // 2. "VSCode"
   // 3. "Atom"
   // 4. "JetBrains"
@@ -24,7 +24,7 @@
   // 7. "Emacs"
   // 8. "Cursor"
   // 9. "None"
-  "base_keymap": "NewVim",
+  "base_keymap": "Zed",
   // The name of a font to use for rendering text in the editor
   "buffer_font_family": "Lilex",
   // Set the buffer text's font fallbacks, this will be merged with

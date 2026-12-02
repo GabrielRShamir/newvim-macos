@@ -13,7 +13,7 @@ use settings::{RegisterSetting, Settings};
 )]
 pub enum BaseKeymap {
     #[default]
-    #[serde(rename = "NewVim", alias = "Zed")]
+    #[serde(alias = "NewVim")]
     Zed,
     VSCode,
     JetBrains,
@@ -161,7 +161,7 @@ mod tests {
         }
         assert_eq!(
             serde_json::to_string(&BaseKeymapContent::Zed).unwrap(),
-            r#""NewVim""#
+            r#""Zed""#
         );
     }
 }
