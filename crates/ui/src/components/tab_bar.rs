@@ -7,6 +7,7 @@ use crate::prelude::*;
 #[derive(IntoElement, RegisterComponent)]
 pub struct TabBar {
     id: ElementId,
+    leading_inset: Option<Pixels>,
     start_children: SmallVec<[AnyElement; 2]>,
     children: SmallVec<[AnyElement; 2]>,
     end_children: SmallVec<[AnyElement; 2]>,
@@ -17,11 +18,17 @@ impl TabBar {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
             id: id.into(),
+            leading_inset: None,
             start_children: SmallVec::new(),
             children: SmallVec::new(),
             end_children: SmallVec::new(),
             scroll_handle: None,
         }
+    }
+
+    pub fn leading_inset(mut self, inset: Option<Pixels>) -> Self {
+        self.leading_inset = inset;
+        self
     }
 
     pub fn track_scroll(mut self, scroll_handle: &ScrollHandle) -> Self {
@@ -99,17 +106,40 @@ impl RenderOnce for TabBar {
             .w_full()
             .h(Tab::container_height(cx))
             .bg(cx.theme().colors().tab_bar_background)
-            .when(!self.start_children.is_empty(), |this| {
-                this.child(
+            .map(|this| match (self.leading_inset, self.start_children.is_empty()) {
+                (Some(inset), true) => this.child(
+                    div()
+                        .flex_none()
+                        .w(inset)
+                        .h_full()
+                        .border_b_1()
+                        .border_r_1()
+                        .border_color(cx.theme().colors().border),
+                ),
+                (Some(inset), false) => this.child(
                     h_flex()
                         .flex_none()
-                        .gap(DynamicSpacing::Base04.rems(cx))
+                        .h_full()
+                        .gap(DynamicSpacing::Base02.rems(cx))
+                        .pl(inset)
+                        .pr(DynamicSpacing::Base06.rems(cx))
+                        .border_b_1()
+                        .border_r_1()
+                        .border_color(cx.theme().colors().border)
+                        .children(self.start_children),
+                ),
+                (None, false) => this.child(
+                    h_flex()
+                        .flex_none()
+                        .h_full()
+                        .gap(DynamicSpacing::Base02.rems(cx))
                         .px(DynamicSpacing::Base06.rems(cx))
                         .border_b_1()
                         .border_r_1()
                         .border_color(cx.theme().colors().border)
                         .children(self.start_children),
-                )
+                ),
+                (None, true) => this,
             })
             .child(
                 div()
@@ -141,11 +171,12 @@ impl RenderOnce for TabBar {
                 this.child(
                     h_flex()
                         .flex_none()
-                        .gap(DynamicSpacing::Base04.rems(cx))
-                        .px(DynamicSpacing::Base06.rems(cx))
+                        .h_full()
+                        .gap(DynamicSpacing::Base02.rems(cx))
+                        .pl(DynamicSpacing::Base06.rems(cx))
+                        .pr(DynamicSpacing::Base08.rems(cx))
                         .border_color(cx.theme().colors().border)
                         .border_b_1()
-                        .border_l_1()
                         .children(self.end_children),
                 )
             })

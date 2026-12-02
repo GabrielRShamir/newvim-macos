@@ -1,7 +1,6 @@
 use crate::{
-    CloseWindow, NewCenterTerminal, NewFile, NewTerminal, OpenInTerminal, OpenOptions,
-    OpenTerminal, OpenVisible, SplitDirection, SplitDirectionSettings as _, ToggleFileFinder,
-    ToggleProjectSymbols, ToggleZoom, Workspace, WorkspaceItemBuilder, ZoomIn, ZoomOut,
+    CloseWindow, NewFile, OpenInTerminal, OpenOptions, OpenTerminal, OpenVisible, SplitDirection,
+    SplitDirectionSettings as _, ToggleZoom, Workspace, WorkspaceItemBuilder, ZoomIn, ZoomOut,
     focus_follows_mouse::FocusFollowsMouse as _,
     invalid_item_view::InvalidItemView,
     item::{
@@ -3012,8 +3011,10 @@ impl Pane {
                     IconButton::new("unpin tab", IconName::Pin)
                         .shape(IconButtonShape::Square)
                         .icon_color(Color::Muted)
+                        .hover_color(Color::Default)
                         .size(ButtonSize::None)
                         .icon_size(IconSize::Small)
+                        .aria_label(end_slot_tooltip_text)
                         .on_click(cx.listener(move |pane, _, window, cx| {
                             pane.unpin_tab_at(ix, window, cx);
                         }))
@@ -3032,8 +3033,10 @@ impl Pane {
                     }
                     .shape(IconButtonShape::Square)
                     .icon_color(Color::Muted)
+                    .hover_color(Color::Default)
                     .size(ButtonSize::None)
                     .icon_size(IconSize::Small)
+                    .aria_label(end_slot_tooltip_text)
                     .on_click(cx.listener(move |pane, _, window, cx| {
                         pane.close_item_by_id(item_id, SaveIntent::Close, window, cx)
                             .detach_and_log_err(cx);
@@ -3480,6 +3483,9 @@ impl Pane {
 
         let navigate_backward = IconButton::new("navigate_backward", IconName::ArrowLeft)
             .icon_size(IconSize::Small)
+            .icon_color(Color::Muted)
+            .hover_color(Color::Default)
+            .aria_label("Go Back")
             .on_click({
                 let entity = cx.entity();
                 move |_, window, cx| {
@@ -3503,6 +3509,9 @@ impl Pane {
 
         let navigate_forward = IconButton::new("navigate_forward", IconName::ArrowRight)
             .icon_size(IconSize::Small)
+            .icon_color(Color::Muted)
+            .hover_color(Color::Default)
+            .aria_label("Go Forward")
             .on_click({
                 let entity = cx.entity();
                 move |_, window, cx| {
@@ -3574,6 +3583,31 @@ impl Pane {
         }
     }
 
+    /// Reserve space for the macOS traffic lights when this pane's tab bar sits at the
+    /// window's top-left corner (no separate title bar, not full screen, no open left dock).
+    fn needs_traffic_light_padding(&self, window: &Window, cx: &Context<Self>) -> bool {
+        if !cfg!(target_os = "macos")
+            || window.is_fullscreen()
+            || window.is_simple_fullscreen()
+        {
+            return false;
+        }
+        let Some(workspace) = self.workspace.upgrade() else {
+            return false;
+        };
+        let workspace = workspace.read(cx);
+        if workspace.titlebar_item().is_some() {
+            return false;
+        }
+        if self.is_zoomed() {
+            return true;
+        }
+        if workspace.left_dock.read(cx).is_open() {
+            return false;
+        }
+        workspace.center.first_pane() == cx.entity()
+    }
+
     fn configure_tab_bar_start(
         &mut self,
         tab_bar: TabBar,
@@ -3582,7 +3616,11 @@ impl Pane {
         window: &mut Window,
         cx: &mut Context<Pane>,
     ) -> TabBar {
+        let leading_inset = self
+            .needs_traffic_light_padding(window, cx)
+            .then_some(px(ui::utils::TRAFFIC_LIGHT_PADDING));
         tab_bar
+            .leading_inset(leading_inset)
             .when(
                 self.display_nav_history_buttons.unwrap_or_default(),
                 |tab_bar| {
@@ -4311,38 +4349,46 @@ fn default_render_tab_bar_buttons(
     if !pane.has_focus(window, cx) && !pane.context_menu_focused(window, cx) {
         return (None, None);
     }
+    let focus_handle = pane.focus_handle.clone();
     let (can_clone, can_split_move) = match pane.active_item() {
         Some(active_item) if active_item.can_split(cx) => (true, false),
         Some(_) => (false, pane.items_len() > 1),
         None => (false, false),
     };
+    let zoomed = pane.is_zoomed();
+    // Zoom only earns a button when there are sibling panes or open docks to hide (or to unzoom).
+    let show_zoom = zoomed
+        || pane.workspace.upgrade().is_some_and(|workspace| {
+            let workspace = workspace.read(cx);
+            workspace.panes().len() > 1
+                || workspace.left_dock.read(cx).is_open()
+                || workspace.right_dock.read(cx).is_open()
+                || workspace.bottom_dock.read(cx).is_open()
+        });
     // Ideally we would return a vec of elements here to pass directly to the [TabBar]'s
     // `end_slot`, but due to needing a view here that isn't possible.
     let right_children = h_flex()
-        // Instead we need to replicate the spacing from the [TabBar]'s `end_slot` here.
-        .gap(DynamicSpacing::Base04.rems(cx))
+        // Replicate the spacing from the [TabBar]'s `end_children` container.
+        .gap(DynamicSpacing::Base02.rems(cx))
         .child(
-            PopoverMenu::new("pane-tab-bar-popover-menu")
-                .trigger_with_tooltip(
-                    IconButton::new("plus", IconName::Plus).icon_size(IconSize::Small),
-                    Tooltip::text("New…"),
-                )
-                .anchor(Anchor::TopRight)
-                .with_handle(pane.new_item_context_menu_handle.clone())
-                .menu(move |window, cx| {
-                    Some(ContextMenu::build(window, cx, |menu, _, _| {
-                        menu.action("New File", NewFile.boxed_clone())
-                            .action("Open File", ToggleFileFinder::default().boxed_clone())
-                            .separator()
-                            .action("Search Project", DeploySearch::default().boxed_clone())
-                            .action("Search Symbols", ToggleProjectSymbols.boxed_clone())
-                            .separator()
-                            .action("New Terminal", NewTerminal::default().boxed_clone())
-                            .action(
-                                "New Center Terminal",
-                                NewCenterTerminal::default().boxed_clone(),
-                            )
-                    }))
+            IconButton::new("plus", IconName::Plus)
+                .icon_size(IconSize::Small)
+                .icon_color(Color::Muted)
+                .hover_color(Color::Default)
+                .aria_label("New File")
+                .on_click(|_, window, cx| {
+                    window.dispatch_action(NewFile.boxed_clone(), cx);
+                })
+                .tooltip({
+                    let focus_handle = focus_handle.clone();
+                    move |window, cx| {
+                        Tooltip::for_action_in(
+                            "New File",
+                            &NewFile,
+                            &window.focused(cx).unwrap_or_else(|| focus_handle.clone()),
+                            cx,
+                        )
+                    }
                 }),
         )
         .child(
@@ -4350,8 +4396,21 @@ fn default_render_tab_bar_buttons(
                 .trigger_with_tooltip(
                     IconButton::new("split", IconName::Split)
                         .icon_size(IconSize::Small)
+                        .icon_color(Color::Muted)
+                        .hover_color(Color::Default)
+                        .aria_label("Split Pane")
                         .disabled(!can_clone && !can_split_move),
-                    Tooltip::text("Split Pane"),
+                    {
+                        let focus_handle = focus_handle.clone();
+                        move |window, cx| {
+                            Tooltip::for_action_in(
+                                "Split Pane",
+                                &SplitRight::default(),
+                                &window.focused(cx).unwrap_or_else(|| focus_handle.clone()),
+                                cx,
+                            )
+                        }
+                    },
                 )
                 .anchor(Anchor::TopRight)
                 .with_handle(pane.split_item_context_menu_handle.clone())
@@ -4373,22 +4432,28 @@ fn default_render_tab_bar_buttons(
                     .into()
                 }),
         )
-        .child({
-            let zoomed = pane.is_zoomed();
-            IconButton::new("toggle_zoom", IconName::Maximize)
-                .icon_size(IconSize::Small)
-                .toggle_state(zoomed)
-                .selected_icon(IconName::Minimize)
-                .on_click(cx.listener(|pane, _, window, cx| {
-                    pane.toggle_zoom(&crate::ToggleZoom, window, cx);
-                }))
-                .tooltip(move |_window, cx| {
-                    Tooltip::for_action(
-                        if zoomed { "Zoom Out" } else { "Zoom In" },
-                        &ToggleZoom,
-                        cx,
-                    )
-                })
+        .when(show_zoom, |this| {
+            let label = if zoomed { "Zoom Out" } else { "Zoom In" };
+            this.child(
+                IconButton::new("toggle_zoom", IconName::Maximize)
+                    .icon_size(IconSize::Small)
+                    .icon_color(Color::Muted)
+                    .hover_color(Color::Default)
+                    .aria_label(label)
+                    .toggle_state(zoomed)
+                    .selected_icon(IconName::Minimize)
+                    .on_click(cx.listener(|pane, _, window, cx| {
+                        pane.toggle_zoom(&crate::ToggleZoom, window, cx);
+                    }))
+                    .tooltip(move |window, cx| {
+                        Tooltip::for_action_in(
+                            label,
+                            &ToggleZoom,
+                            &window.focused(cx).unwrap_or_else(|| focus_handle.clone()),
+                            cx,
+                        )
+                    }),
+            )
         })
         .into_any_element()
         .into();
