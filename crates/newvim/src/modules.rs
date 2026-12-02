@@ -1,11 +1,14 @@
-//! The modules of this build. This is the only place that decides which features exist:
-//! each entry is an optional dependency behind the Cargo feature of the same name, so
-//! `cargo build -p newvim --no-default-features` is the core editor and nothing else.
+//! The modules of this build. The project tree is part of the core editor.
+//! Optional modules are enabled by their Cargo features.
 
 use newvim_module::Module;
 
+#[path = "project_tree.rs"]
+mod project_tree;
+
 /// Every module compiled into this binary, in keymap load order.
 pub static MODULES: &[Module] = &[
+    project_tree::MODULE,
     #[cfg(feature = "vim")]
     Module::new("vim", "Vim and Helix modal editing", init_vim)
         .keymap(newvim_module::Keymap::Asset(settings::VIM_KEYMAP_PATH))
