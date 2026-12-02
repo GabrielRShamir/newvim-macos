@@ -7,15 +7,18 @@
 mod config;
 #[cfg(feature = "extensions")]
 mod extensions;
+mod home;
 #[cfg(feature = "import")]
 mod import;
 mod menus;
 mod modules;
+mod startup;
 
 use std::{path::PathBuf, sync::Arc};
 
 use db::{AppDatabase, kvp::KeyValueStore};
 use fs::{Fs, RealFs};
+use futures::StreamExt as _;
 use gpui::{
     App, AppContext as _, TaskExt as _, TitlebarOptions, WindowOptions, actions, point, px,
 };
@@ -23,6 +26,7 @@ use http_client::{BlockedHttpClient, HttpClientWithUrl};
 use language::LanguageRegistry;
 use node_runtime::NodeRuntime;
 use session::{AppSession, Session};
+use util::ResultExt as _;
 use workspace::{AppState, OpenOptions, Workspace};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -87,6 +91,16 @@ fn main() {
     }
 
     let app = gpui_platform::application().with_assets(assets::Assets);
+    // Finder hands files over as URLs: those it launched us with arrive before `run`.
+    let (finder_urls, mut finder_rx) = futures::channel::mpsc::unbounded();
+    app.on_open_urls(move |urls| {
+        finder_urls.unbounded_send(urls).ok();
+    });
+    app.on_reopen(|cx| {
+        if cx.windows().is_empty() {
+            startup::new_window(cx);
+        }
+    });
     let app_db = AppDatabase::new();
     let session = app.background_executor().spawn(Session::new(
         uuid::Uuid::new_v4().to_string(),
@@ -95,7 +109,7 @@ fn main() {
     let fs = RealFs::new(None, app.background_executor());
     // A path that does not exist yet is a new file: keep its name, made absolute. A missing
     // name that looks like an option (`--verbose`) is dropped rather than opened as a file.
-    let paths: Vec<PathBuf> = args
+    let mut paths: Vec<PathBuf> = args
         .into_iter()
         .filter_map(|p| match std::fs::canonicalize(&p) {
             Ok(path) => Some(path),
@@ -163,6 +177,8 @@ fn main() {
         extensions::init(app_state.languages.clone(), fs.clone(), cx);
         menus::init(APP_VERSION, cx);
         register_file_actions(cx);
+        home::init(cx);
+        cx.on_action(|_: &workspace::NewWindow, cx| startup::new_window(cx));
         cx.observe_new(|workspace: &mut Workspace, window, cx| {
             let Some(window) = window else { return };
             let cursor_position =
@@ -173,20 +189,25 @@ fn main() {
         })
         .detach();
 
-        let open = if paths.is_empty() {
-            workspace::open_new(
-                OpenOptions::default(),
-                app_state,
-                cx,
-                |workspace, window, cx| {
-                    editor::Editor::new_file(workspace, &Default::default(), window, cx);
-                },
-            )
-        } else {
-            let task = workspace::open_paths(&paths, app_state, OpenOptions::default(), cx);
-            cx.background_executor()
-                .spawn(async move { task.await.map(|_| ()) })
-        };
+        while let Ok(urls) = finder_rx.try_recv() {
+            paths.extend(startup::file_paths(urls));
+        }
+        let open = startup::open(paths, app_state.clone(), cx);
+        cx.spawn(async move |cx| {
+            while let Some(urls) = finder_rx.next().await {
+                let paths = startup::file_paths(urls);
+                if paths.is_empty() {
+                    continue;
+                }
+                let app_state = app_state.clone();
+                cx.update(|cx| {
+                    workspace::open_paths(&paths, app_state, OpenOptions::default(), cx)
+                })
+                .await
+                .log_err();
+            }
+        })
+        .detach();
         cx.spawn(async move |cx| {
             if let Err(e) = open.await {
                 log::error!("failed to open window: {e:#}");

@@ -26,7 +26,7 @@ keymap-editor = ["dep:keymap_editor"]
 settings-ui = ["dep:settings_ui"]
 import = ["dep:newvim_import"]
 # Data-only extensions from the local extensions folder, with live reload.
-extensions = ["dep:newvim_extensions", "dep:ui"]
+extensions = ["dep:newvim_extensions"]
 # Org outlines, TODOs, tables and agenda; outline folding for Markdown.
 org = ["dep:newvim_org_ui"]
 # Open a folder on another of your devices. Uses the installed Tailscale and `ssh`.
@@ -84,7 +84,8 @@ terminal_view = { workspace = true, optional = true }
 theme.workspace = true
 theme_selector = { workspace = true, optional = true }
 theme_settings.workspace = true
-ui = { workspace = true, optional = true }
+ui.workspace = true
+url.workspace = true
 util.workspace = true
 uuid.workspace = true
 vim = { workspace = true, optional = true }

@@ -13,7 +13,6 @@ path = "src/newvim_welcome.rs"
 doctest = false
 
 [dependencies]
-db.workspace = true
 editor.workspace = true
 fs.workspace = true
 gpui.workspace = true
@@ -21,6 +20,5 @@ language.workspace = true
 newvim_module.workspace = true
 settings.workspace = true
 ui.workspace = true
-util.workspace = true
 vim_mode_setting.workspace = true
 workspace.workspace = true

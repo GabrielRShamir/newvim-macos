@@ -391,6 +391,16 @@ impl fmt::Debug for Event {
     }
 }
 
+// NewVim: lets the app supply its own start page.
+/// Builds the page an empty pane shows while its window has no folder open. Without this
+/// global, the pane shows [`crate::welcome::WelcomePage`].
+#[derive(Clone, Copy)]
+pub struct LaunchpadPage(
+    pub fn(WeakEntity<Workspace>, &mut Window, &mut App) -> (gpui::AnyView, FocusHandle),
+);
+
+impl gpui::Global for LaunchpadPage {}
+
 /// A container for 0 to many items that are open in the workspace.
 /// Treats all items uniformly via the [`ItemHandle`] trait, whether it's an editor, search results multibuffer, terminal or something else,
 /// responsible for managing item tabs, focus and zoom states and drag and drop features.
@@ -452,7 +462,7 @@ pub struct Pane {
     diagnostic_summary_update: Task<()>,
     /// If a certain project item wants to get recreated with specific data, it can persist its data before the recreation here.
     pub project_item_restoration_data: HashMap<ProjectItemKind, Box<dyn Any + Send>>,
-    welcome_page: Option<Entity<crate::welcome::WelcomePage>>,
+    welcome_page: Option<(gpui::AnyView, FocusHandle)>,
 }
 
 pub struct ActivationHistoryEntry {
@@ -710,10 +720,10 @@ impl Pane {
                     .insert(active_item.item_id(), focused.downgrade());
             }
         } else if self.should_display_welcome_page
-            && let Some(welcome_page) = self.welcome_page.as_ref()
+            && let Some((_, welcome_focus)) = self.welcome_page.as_ref()
         {
             if self.focus_handle.is_focused(window) {
-                welcome_page.read(cx).focus_handle(cx).focus(window, cx);
+                welcome_focus.focus(window, cx);
             }
         }
     }
@@ -4719,13 +4729,25 @@ impl Render for Pane {
                             } else {
                                 if self.welcome_page.is_none() {
                                     let workspace = self.workspace.clone();
-                                    self.welcome_page = Some(cx.new(|cx| {
-                                        crate::welcome::WelcomePage::new(
-                                            workspace, true, window, cx,
-                                        )
-                                    }));
+                                    self.welcome_page =
+                                        Some(match cx.try_global::<LaunchpadPage>().copied() {
+                                            Some(LaunchpadPage(build)) => {
+                                                build(workspace, window, cx)
+                                            }
+                                            None => {
+                                                let page = cx.new(|cx| {
+                                                    crate::welcome::WelcomePage::new(
+                                                        workspace, true, window, cx,
+                                                    )
+                                                });
+                                                let focus = page.read(cx).focus_handle(cx);
+                                                (page.into(), focus)
+                                            }
+                                        });
                                 }
-                                placeholder.child(self.welcome_page.clone().unwrap())
+                                placeholder.children(
+                                    self.welcome_page.as_ref().map(|(page, _)| page.clone()),
+                                )
                             }
                         }
                         .focus_follows_mouse(self.focus_follows_mouse, cx)

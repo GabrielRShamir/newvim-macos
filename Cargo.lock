@@ -5714,6 +5714,7 @@ dependencies = [
  "theme_selector",
  "theme_settings",
  "ui",
+ "url",
  "util",
  "uuid",
  "vim",
@@ -5861,7 +5862,6 @@ dependencies = [
 name = "newvim_welcome"
 version = "0.1.0"
 dependencies = [
- "db",
  "editor",
  "fs",
  "gpui",
@@ -5869,7 +5869,6 @@ dependencies = [
  "newvim_module",
  "settings",
  "ui",
- "util",
  "vim_mode_setting",
  "workspace",
 ]

@@ -154,8 +154,12 @@
   //         "restore_on_startup": "last_session"
   //  2. The workspace opened
   //         "restore_on_startup": "last_workspace",
-  //  3. Do not restore previous workspaces
+  //  3. Do not restore previous workspaces; open an untitled file
   //         "restore_on_startup": "none",
+  //  4. Do not restore previous workspaces; show the start page
+  //         "restore_on_startup": "launchpad",
+  // Paths given on the command line or by Finder open instead. When 1 or 2 find
+  // nothing to restore, the start page is shown.
   "restore_on_startup": "last_session",
   // The default behavior when opening paths from the CLI without
   // an explicit `-e` (existing window) or `-n` (new window) flag.

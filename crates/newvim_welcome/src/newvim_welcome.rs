@@ -1,10 +1,11 @@
 //! The "editing style" page: pick how the editor behaves and try it on the spot.
 //!
-//! Shown once on first launch and any time from the menu. A style is not a mode of this
-//! page; choosing one writes three settings (`base_keymap`, `vim_mode`, `helix_mode`),
-//! and the practice buffer is an ordinary editor, so what you feel here is what you get.
+//! Opened from the start page or the NewVim menu, never on its own, so it never stands
+//! between a launch and the start page. A style is not a mode of this page; choosing one
+//! writes three settings (`base_keymap`, `vim_mode`, `helix_mode`), and the practice
+//! buffer is an ordinary editor, so what you feel here is what you get.
 
-use std::{cell::RefCell, rc::Rc, sync::Arc};
+use std::sync::Arc;
 
 use editor::Editor;
 use fs::Fs;
@@ -16,7 +17,6 @@ use language::language_settings::SoftWrap;
 use newvim_module::Module;
 use settings::{BaseKeymap, BaseKeymapContent, Settings as _, SettingsContent, SettingsStore};
 use ui::prelude::*;
-use util::ResultExt as _;
 use vim_mode_setting::{HelixModeSetting, VimModeSetting};
 use workspace::{
     Workspace,
@@ -36,11 +36,9 @@ actions!(
 
 pub const MODULE: Module = Module::new(
     "welcome",
-    "Editing style picker with a practice buffer, shown on first launch",
+    "Editing style picker with a practice buffer",
     init,
 );
-
-const SHOWN_KEY: &str = "newvim_editing_style_shown";
 
 /// How the editor responds to the keyboard.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -160,34 +158,10 @@ impl Style {
 }
 
 fn init(cx: &mut App) {
-    cx.observe_new(|workspace: &mut Workspace, window, cx| {
+    cx.observe_new(|workspace: &mut Workspace, _, _| {
         workspace.register_action(|workspace, _: &EditingStyle, window, cx| {
             EditingStylePage::open(workspace, window, cx);
         });
-        let Some(window) = window else { return };
-        let store = db::kvp::KeyValueStore::global(cx);
-        if store.read_kvp(SHOWN_KEY).log_err().flatten().is_none() {
-            // Wait for the window's first tab (a new file, or the file it was opened
-            // with) so the page lands in front of it rather than behind.
-            let first_item = Rc::new(RefCell::new(None));
-            *first_item.borrow_mut() = Some(cx.subscribe_in(&cx.entity(), window, {
-                let first_item = first_item.clone();
-                move |workspace, _, event: &workspace::Event, window, cx| {
-                    if matches!(event, workspace::Event::ItemAdded { .. })
-                        && first_item.take().is_some()
-                    {
-                        EditingStylePage::open(workspace, window, cx);
-                    }
-                }
-            }));
-            cx.background_spawn(async move {
-                store
-                    .write_kvp(SHOWN_KEY.into(), "true".into())
-                    .await
-                    .log_err();
-            })
-            .detach();
-        }
     })
     .detach();
 }

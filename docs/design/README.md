@@ -101,7 +101,7 @@ What already exists, how to ship each piece, and who owns the files. Other threa
 | Light variant | Second entry in the same family | Next | Generator only |
 | Mode pill colours | `vim.<mode>.background` / `.foreground` theme keys, read by `crates/vim/src/mode_indicator.rs` | **Done (data only)** | Theme JSON only. Visible once feat/modular-roadmap (which carries `crates/vim`) merges and the theme is selected. |
 | App icon + `.app` | `[package.metadata.bundle]` in `crates/newvim/Cargo.toml` pointing at `docs/design/brand/AppIcon.icns` | Icon **done**, bundle not started | `crates/newvim/Cargo.toml` is hot, so the bundle metadata is added at integration. |
-| Welcome / About art | `crates/newvim_welcome` | Hand off | Owned by feat/modular-roadmap |
+| Welcome / About art | Start page: the empty-pane hook `workspace::LaunchpadPage` | Start page **done** (wordmark cropped to `assets/images/newvim_wordmark.png`, 640×256 shown at 320×128 pt). About art not started | `crates/newvim/src/home.rs` |
 | Tab bar polish | `crates/ui/src/components/tab*.rs` | In flight elsewhere | t3/polish-tab-bar-corners |
 
 ### App icon recipe
