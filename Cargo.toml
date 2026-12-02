@@ -127,6 +127,9 @@ members = [
 ]
 default-members = ["crates/newvim"]
 
+[workspace.metadata]
+name = "newvim-workspace"
+
 [workspace.package]
 publish = false
 edition = "2024"

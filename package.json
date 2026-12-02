@@ -1,0 +1,8 @@
+{
+  "name": "newvim",
+  "private": true,
+  "packageManager": "npm@10.9.8",
+  "devDependencies": {
+    "turbo": "2.11.13"
+  }
+}

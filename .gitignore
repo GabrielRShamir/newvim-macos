@@ -2,3 +2,5 @@
 /upstream
 .omc/
 .omx/
+node_modules/
+.turbo/
