@@ -10464,6 +10464,7 @@ impl ScrollbarLayout {
             min: Pixels,
             max: Pixels,
         }
+        let is_cursor_marker = column.is_none();
         let (x_range, height_limit) = if let Some(column) = column {
             let column_width = ((self.hitbox.size.width - Self::BORDER_WIDTH) / 3.0).floor();
             let start = Self::BORDER_WIDTH + (column as f32 * column_width);
@@ -10476,11 +10477,13 @@ impl ScrollbarLayout {
                 },
             )
         } else {
+            // Inset cursor markers inside the scrollbar track so row-0 cursors read as
+            // intentional track indicators instead of a stray line flush with the window edge.
+            let horizontal_inset = px(3.0);
+            let start = Self::BORDER_WIDTH + horizontal_inset;
+            let end = (self.hitbox.size.width - horizontal_inset).max(start);
             (
-                Range {
-                    start: Self::BORDER_WIDTH,
-                    end: self.hitbox.size.width,
-                },
+                Range { start, end },
                 MinMax {
                     min: Self::LINE_MARKER_HEIGHT,
                     max: Self::LINE_MARKER_HEIGHT,
@@ -10489,15 +10492,35 @@ impl ScrollbarLayout {
         };
 
         let row_to_y = |row: DisplayRow| row.as_f64() as f32 * self.text_unit_size;
+        let marker_height = self
+            .text_unit_size
+            .max(height_limit.min)
+            .min(height_limit.max);
+        let row_center_offset = if is_cursor_marker {
+            ((self.text_unit_size - marker_height) / 2.0).max(Pixels::ZERO)
+        } else {
+            Pixels::ZERO
+        };
+        let vertical_inset = px(2.0);
+        let max_cursor_start_y =
+            (self.hitbox.size.height - marker_height - vertical_inset).max(Pixels::ZERO);
+        let min_cursor_start_y = vertical_inset.min(max_cursor_start_y);
+
         let mut pixel_ranges = row_ranges
             .into_iter()
             .map(|range| {
-                let start_y = row_to_y(range.start);
-                let end_y = row_to_y(range.end)
-                    + self
-                        .text_unit_size
-                        .max(height_limit.min)
-                        .min(height_limit.max);
+                let (start_y, end_y) = if is_cursor_marker {
+                    let start_y = (row_to_y(range.start) + row_center_offset)
+                        .clamp(min_cursor_start_y, max_cursor_start_y);
+                    let end_y = (row_to_y(range.end) + row_center_offset)
+                        .clamp(start_y, max_cursor_start_y)
+                        + marker_height;
+                    (start_y, end_y)
+                } else {
+                    let start_y = row_to_y(range.start);
+                    let end_y = row_to_y(range.end) + marker_height;
+                    (start_y, end_y)
+                };
                 ColoredRange {
                     start: start_y,
                     end: end_y,
@@ -10505,6 +10528,12 @@ impl ScrollbarLayout {
                 }
             })
             .peekable();
+
+        let corners = if is_cursor_marker {
+            Corners::all(px(1.0))
+        } else {
+            Corners::default()
+        };
 
         let mut quads = Vec::new();
         while let Some(mut pixel_range) = pixel_ranges.next() {
@@ -10525,7 +10554,7 @@ impl ScrollbarLayout {
             );
             quads.push(quad(
                 bounds,
-                Corners::default(),
+                corners,
                 pixel_range.color,
                 Edges::default(),
                 Hsla::transparent_black(),

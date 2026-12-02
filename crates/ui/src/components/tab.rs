@@ -5,8 +5,10 @@ use smallvec::SmallVec;
 
 use crate::prelude::*;
 
-const START_TAB_SLOT_SIZE: Pixels = px(12.);
-const END_TAB_SLOT_SIZE: Pixels = px(14.);
+// Keep start and end slots close in width so labels look centered at rest, while giving
+// the 18px square close/unpin button full room without overflowing into the label.
+const START_TAB_SLOT_SIZE: Pixels = px(16.);
+const END_TAB_SLOT_SIZE: Pixels = px(18.);
 
 /// The position of a [`Tab`] within a list of tabs.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -171,7 +173,7 @@ impl RenderOnce for Tab {
                     .relative()
                     .h(Tab::content_height(cx))
                     .px(DynamicSpacing::Base04.px(cx))
-                    .gap(DynamicSpacing::Base04.rems(cx))
+                    .gap(DynamicSpacing::Base06.rems(cx))
                     .text_color(text_color)
                     .child(start_slot)
                     .children(self.children)
