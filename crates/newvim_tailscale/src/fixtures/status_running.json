@@ -91,7 +91,7 @@
       "ID": "nPEER00005CNTRL",
       "HostName": "Workstation",
       "DNSName": "",
-      "OS": "windows",
+      "OS": "linux",
       "UserID": 999,
       "TailscaleIPs": ["100.100.1.5"],
       "Online": true,
