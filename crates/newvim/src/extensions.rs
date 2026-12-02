@@ -59,7 +59,7 @@ actions!(
     ]
 );
 
-pub fn init_ui(cx: &mut App) {
+fn init_ui(cx: &mut App) {
     cx.observe_new(|workspace: &mut Workspace, _, _| {
         workspace.register_action(|workspace, _: &OpenExtensions, window, cx| {
             workspace.toggle_modal(window, cx, |_, cx| {
@@ -203,6 +203,7 @@ impl Render for ExtensionsModal {
 }
 
 pub fn init(languages: Arc<LanguageRegistry>, fs: Arc<dyn Fs>, cx: &mut App) {
+    init_ui(cx);
     std::fs::create_dir_all(extensions_dir()).log_err();
     cx.set_global(Loaded {
         languages,

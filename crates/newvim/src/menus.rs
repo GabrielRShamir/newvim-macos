@@ -72,6 +72,8 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Editing Style…", newvim_welcome::EditingStyle),
             MenuItem::action("Settings…", zed_actions::OpenSettings),
             MenuItem::action("Key Bindings…", zed_actions::OpenKeymap),
+            #[cfg(feature = "extensions")]
+            MenuItem::action("Extensions…", crate::extensions::OpenExtensions),
             MenuItem::action("Theme…", zed_actions::theme_selector::Toggle::default()),
             MenuItem::separator(),
             MenuItem::action("Open Settings File", zed_actions::OpenSettingsFile),
@@ -132,6 +134,7 @@ fn menus() -> Vec<Menu> {
         ]),
         Menu::new("View").items([
             MenuItem::action("Command Palette…", zed_actions::command_palette::Toggle),
+            MenuItem::action("Files", zed_actions::project_panel::Toggle),
             #[cfg(feature = "terminal")]
             MenuItem::action("Terminal", terminal_view::terminal_panel::Toggle),
             #[cfg(feature = "previews")]
