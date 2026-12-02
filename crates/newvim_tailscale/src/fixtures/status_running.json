@@ -1,0 +1,116 @@
+{
+  "Version": "1.90.0-t0000000-g0000000",
+  "TUN": true,
+  "BackendState": "Running",
+  "HaveNodeKey": true,
+  "AuthURL": "",
+  "TailscaleIPs": ["100.100.1.1", "fd7a:115c:a1e0::1"],
+  "Self": {
+    "ID": "nSELF00000CNTRL",
+    "NodeID": 1001,
+    "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000001",
+    "HostName": "My-Laptop",
+    "DNSName": "my-laptop.example-tailnet.ts.net.",
+    "OS": "macOS",
+    "UserID": 501,
+    "TailscaleIPs": ["100.100.1.1", "fd7a:115c:a1e0::1"],
+    "AllowedIPs": ["100.100.1.1/32", "fd7a:115c:a1e0::1/128"],
+    "Addrs": ["192.0.2.10:41641"],
+    "CurAddr": "",
+    "Relay": "tor",
+    "RxBytes": 0,
+    "TxBytes": 0,
+    "Created": "2026-01-01T00:00:00Z",
+    "LastWrite": "0001-01-01T00:00:00Z",
+    "LastSeen": "0001-01-01T00:00:00Z",
+    "LastHandshake": "0001-01-01T00:00:00Z",
+    "Online": true,
+    "ExitNode": false,
+    "ExitNodeOption": false,
+    "Active": false,
+    "PeerAPIURL": ["http://100.100.1.1:41234"],
+    "Capabilities": ["https://tailscale.com/cap/ssh"],
+    "CapMap": {"https://tailscale.com/cap/ssh": null},
+    "InNetworkMap": true,
+    "InMagicSock": false,
+    "InEngine": false,
+    "KeyExpiry": "2027-01-01T00:00:00Z"
+  },
+  "Health": [],
+  "MagicDNSSuffix": "example-tailnet.ts.net",
+  "CurrentTailnet": {
+    "Name": "example@example.com",
+    "StableID": "TEXAMPLE",
+    "MagicDNSSuffix": "example-tailnet.ts.net",
+    "MagicDNSEnabled": true
+  },
+  "CertDomains": ["my-laptop.example-tailnet.ts.net"],
+  "ExtraRecords": null,
+  "Peer": {
+    "nodekey:0000000000000000000000000000000000000000000000000000000000000002": {
+      "ID": "nPEER00002CNTRL",
+      "NodeID": 1002,
+      "PublicKey": "nodekey:0000000000000000000000000000000000000000000000000000000000000002",
+      "HostName": "devbox",
+      "DNSName": "devbox.example-tailnet.ts.net.",
+      "OS": "linux",
+      "UserID": 501,
+      "TailscaleIPs": ["100.100.1.2", "fd7a:115c:a1e0::2"],
+      "AllowedIPs": ["100.100.1.2/32"],
+      "Addrs": null,
+      "CurAddr": "192.0.2.20:41641",
+      "Relay": "tor",
+      "Online": true,
+      "Active": true,
+      "sshHostKeys": [
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLEEXAMPLE"
+      ],
+      "KeyExpiry": "2027-01-01T00:00:00Z",
+      "SomeFieldFromAFutureVersion": {"nested": [1, 2, 3]}
+    },
+    "nodekey:0000000000000000000000000000000000000000000000000000000000000003": {
+      "ID": "nPEER00003CNTRL",
+      "HostName": "build-server",
+      "DNSName": "build-server.example-tailnet.ts.net.",
+      "OS": "linux",
+      "UserID": 502,
+      "TailscaleIPs": ["100.100.1.3"],
+      "Online": false,
+      "sshHostKeys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE3"]
+    },
+    "nodekey:0000000000000000000000000000000000000000000000000000000000000004": {
+      "ID": "nPEER00004CNTRL",
+      "HostName": "Phone",
+      "DNSName": "phone.example-tailnet.ts.net.",
+      "OS": "iOS",
+      "UserID": 501,
+      "TailscaleIPs": ["100.100.1.4"],
+      "Online": true
+    },
+    "nodekey:0000000000000000000000000000000000000000000000000000000000000005": {
+      "ID": "nPEER00005CNTRL",
+      "HostName": "Workstation",
+      "DNSName": "",
+      "OS": "windows",
+      "UserID": 999,
+      "TailscaleIPs": ["100.100.1.5"],
+      "Online": true,
+      "sshHostKeys": ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEXAMPLE5"]
+    }
+  },
+  "User": {
+    "501": {
+      "ID": 501,
+      "LoginName": "alex@example.com",
+      "DisplayName": "Alex Example",
+      "ProfilePicURL": ""
+    },
+    "502": {
+      "ID": 502,
+      "LoginName": "sam@example.com",
+      "DisplayName": "Sam Example",
+      "ProfilePicURL": ""
+    }
+  },
+  "ClientVersion": null
+}
