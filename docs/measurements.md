@@ -43,7 +43,11 @@ are the same.
 | Core only: `--no-default-features` | 40.2 MB | 118.0 MB | 125 MB | 847 | 306 s |
 
 Build times are rough: two other release builds ran on the same machine at the time, and
-the core-only build ran last, after the default one.
+the core-only build ran last, after the default one. On the idle machine a full default
+build takes 298 s.
+
+`40950c7` (review fixes on top of `1c307b0`) was rebuilt and measured as a check: 59.6 MB
+and 122.2 MB RSS, inside the budgets.
 
 Size-first saves 12.0 MB (17 %) against speed-first, so it is the shipping profile. The
 budgets that follow from these numbers are in ADR 0007.

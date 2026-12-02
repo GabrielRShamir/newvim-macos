@@ -54,8 +54,9 @@ are the reference.
   scrolling speed were not compared side by side; the crates on that path stay at
   `opt-level = 3` so that there is nothing to compare.
 - Fat LTO, one codegen unit, no debug info: with the old profile (`lto = "thin"`,
-  `debug = "limited"`) the phase 5 binary was 100.6 MB stripped. The cost is build time:
-  11 to 13 minutes for a release build on this machine, against 6 to 10 before.
+  `debug = "limited"`) the phase 5 binary was 100.6 MB stripped. A full release build
+  takes about 5 minutes on this machine when it is idle (11 to 13 with two other builds
+  running); the old profile was not timed on an idle machine, so no cost is claimed.
 
 - `panic = "abort"`: a panic ends the process instead of unwinding. The app had no crash
   reporter to lose (it went with telemetry), and an unwound panic on the main thread ended
