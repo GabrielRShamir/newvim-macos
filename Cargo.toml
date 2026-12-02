@@ -101,6 +101,7 @@ members = [
     "crates/theme",
     "crates/theme_selector",
     "crates/theme_settings",
+    "crates/tree_sitter_org",
     "crates/ui",
     "crates/ui_input",
     "crates/ui_macros",
@@ -688,6 +689,7 @@ tree-sitter-html = "0.23"
 tree-sitter-jsdoc = "0.23"
 tree-sitter-json = "0.24"
 tree-sitter-md = { git = "https://github.com/zed-industries/tree-sitter-markdown", rev = "b596e737286780d7bfa9fcddceaeeb754574b352" } # fork of 9a23c1a with serialize() buffer-overflow fix; https://github.com/tree-sitter-grammars/tree-sitter-markdown/issues/243
+tree-sitter-org = { package = "tree_sitter_org", path = "crates/tree_sitter_org" }
 tree-sitter-python = "0.25"
 tree-sitter-regex = "0.24"
 tree-sitter-ruby = "0.23"

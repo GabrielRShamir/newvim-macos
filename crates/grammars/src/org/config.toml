@@ -1,0 +1,12 @@
+name = "Org"
+grammar = "org"
+path_suffixes = ["org"]
+line_comments = ["# "]
+autoclose_before = ";:.,=}])>"
+brackets = [
+    { start = "{", end = "}", close = true, newline = false },
+    { start = "[", end = "]", close = true, newline = false },
+    { start = "(", end = ")", close = true, newline = false },
+    { start = "<", end = ">", close = true, newline = false },
+]
+tab_size = 2
