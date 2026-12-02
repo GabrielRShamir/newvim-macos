@@ -11,6 +11,7 @@
   ],
   "tasks": {
     "build": {
+      "cache": false,
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/assets/**",
@@ -135,8 +136,6 @@
         "run",
         "--workspace",
         "--locked",
-        "--exclude",
-        "file_finder",
         "--no-fail-fast"
       ]
     }

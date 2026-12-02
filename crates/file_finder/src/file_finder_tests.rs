@@ -3980,10 +3980,9 @@ async fn test_remote_diff_prefix_avoids_unnecessary_metadata(
             HeadlessAppState {
                 session,
                 fs: server_app_state.fs.clone(),
-                http_client: server_app_state.client.http_client(),
+                http_client: Arc::new(http_client::BlockedHttpClient),
                 node_runtime: server_app_state.node_runtime.clone(),
                 languages: server_app_state.languages.clone(),
-                extension_host_proxy: Arc::default(),
                 startup_time: std::time::Instant::now(),
             },
             false,
@@ -3992,12 +3991,10 @@ async fn test_remote_diff_prefix_avoids_unnecessary_metadata(
     });
     let remote = RemoteClient::connect_mock(options, cx).await;
     let project = cx.update(|cx| {
-        Project::init(&app_state.client, cx);
+        Project::init(cx);
         Project::remote(
             remote,
-            app_state.client.clone(),
             app_state.node_runtime.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             false,
@@ -4163,10 +4160,9 @@ async fn test_deleted_remote_history_items_not_shown(
             HeadlessAppState {
                 session,
                 fs: server_app_state.fs.clone(),
-                http_client: server_app_state.client.http_client(),
+                http_client: Arc::new(http_client::BlockedHttpClient),
                 node_runtime: server_app_state.node_runtime.clone(),
                 languages: server_app_state.languages.clone(),
-                extension_host_proxy: Arc::default(),
                 startup_time: std::time::Instant::now(),
             },
             false,
@@ -4177,12 +4173,10 @@ async fn test_deleted_remote_history_items_not_shown(
     let remote = RemoteClient::connect_mock(options, cx).await;
 
     let project = cx.update(|cx| {
-        Project::init(&app_state.client, cx);
+        Project::init(cx);
         Project::remote(
             remote,
-            app_state.client.clone(),
             app_state.node_runtime.clone(),
-            app_state.user_store.clone(),
             app_state.languages.clone(),
             app_state.fs.clone(),
             false,
@@ -5743,7 +5737,6 @@ fn collect_search_matches(picker: &Picker<FileFinderDelegate>) -> SearchEntries 
             }
             Match::Absolute(path) => search_entries.absolute.push(path.clone()),
             Match::CreateNew(_) => {}
-            Match::Channel { .. } => {}
         }
     }
     search_entries
@@ -6001,7 +5994,6 @@ fn assert_match_at_position(
         Match::Search(path_match) => path_match.0.path.file_name(),
         Match::Absolute(path) => path.file_name().and_then(|name| name.to_str()),
         Match::CreateNew(project_path) => project_path.path.file_name(),
-        Match::Channel { channel_name, .. } => Some(channel_name.as_str()),
     }
     .unwrap();
     assert_eq!(match_file_name, expected_file_name);
