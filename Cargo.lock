@@ -5665,6 +5665,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "newvim_extensions"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json_lenient",
+ "tempfile",
+ "toml 0.9.8",
+]
+
+[[package]]
 name = "newvim_import"
 version = "0.1.0"
 dependencies = [

@@ -17,6 +17,8 @@ path = "src/main.rs"
 default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground"]
 # Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
 syntax = ["languages/load-grammars"]
+# Grammars compiled to WASM (from extensions). Adds wasmtime, about 6.7 MB. Off by default.
+wasm-grammars = ["language/wasm-grammars"]
 vim = ["dep:vim", "dep:vim_mode_setting"]
 which-key = ["dep:which_key"]
 theme-selector = ["dep:theme_selector"]

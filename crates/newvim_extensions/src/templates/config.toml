@@ -1,0 +1,13 @@
+# A language that reuses the JSON grammar built into NewVim, so nothing needs compiling.
+# Files ending in .{{id}} open as this language. Queries next to this file
+# (highlights.scm, brackets.scm, outline.scm, ...) use the grammar's node names.
+name = "{{title}}"
+grammar = "json"
+path_suffixes = ["{{id}}"]
+line_comments = ["// "]
+tab_size = 2
+brackets = [
+    { start = "{", end = "}", close = true, newline = true },
+    { start = "[", end = "]", close = true, newline = true },
+    { start = "\"", end = "\"", close = true, newline = false, not_in = ["string"] },
+]

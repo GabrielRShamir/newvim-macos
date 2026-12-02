@@ -13,6 +13,9 @@ path = "src/language.rs"
 doctest = false
 
 [features]
+# Load tree-sitter grammars compiled to WASM (grammars shipped by extensions). Pulls in
+# wasmtime: about 6.7 MB of the stripped binary (docs/adr/0004). Off by default.
+wasm-grammars = ["tree-sitter/wasm"]
 test-support = [
     "rand",
     "collections/test-support",
@@ -73,7 +76,7 @@ tree-sitter-md = { workspace = true, optional = true }
 tree-sitter-python = { workspace = true, optional = true }
 tree-sitter-rust = { workspace = true, optional = true }
 tree-sitter-typescript = { workspace = true, optional = true }
-tree-sitter = { workspace = true, features = ["wasm"] }
+tree-sitter.workspace = true
 unicase.workspace = true
 util.workspace = true
 watch.workspace = true

@@ -3,9 +3,9 @@ use crate::{
     CachedLspAdapter, File, Language, LanguageConfig, LanguageId, LanguageMatcher,
     LanguageServerName, LspAdapter, ManifestName, PLAIN_TEXT, ToolchainLister,
     available_languages::AvailableLanguages, language_settings::all_language_settings,
-    task_context::ContextProvider, with_parser,
+    task_context::ContextProvider,
 };
-use anyhow::{Context as _, Result, anyhow};
+use anyhow::{Result, anyhow};
 use collections::{FxHashMap, HashMap, HashSet, hash_map};
 pub use language_core::{
     BinaryStatus, LanguageName, LanguageQueries, LanguageServerStatusUpdate, QueryFile,
@@ -26,14 +26,13 @@ use postage::watch;
 use smallvec::SmallVec;
 
 use std::{
-    ffi::OsStr,
     path::{Path, PathBuf},
     sync::Arc,
 };
 use text::Rope;
 use theme::Theme;
 
-use util::{maybe, post_inc};
+use util::post_inc;
 
 pub struct LanguageRegistry {
     state: RwLock<LanguageRegistryState>,
@@ -949,20 +948,7 @@ impl LanguageRegistry {
                     *grammar = AvailableGrammar::Loading(wasm_path.clone(), vec![tx]);
                     self.executor
                         .spawn(async move {
-                            let grammar_result = maybe!({
-                                let wasm_bytes = std::fs::read(&wasm_path)?;
-                                let grammar_name = wasm_path
-                                    .file_stem()
-                                    .and_then(OsStr::to_str)
-                                    .context("invalid grammar filename")?;
-                                anyhow::Ok(with_parser(|parser| {
-                                    let mut store = parser.take_wasm_store().unwrap();
-                                    let grammar = store.load_language(grammar_name, &wasm_bytes);
-                                    parser.set_wasm_store(store).unwrap();
-                                    grammar
-                                })?)
-                            })
-                            .map_err(Arc::new);
+                            let grammar_result = load_wasm_grammar(&wasm_path).map_err(Arc::new);
 
                             let value = match &grammar_result {
                                 Ok(grammar) => AvailableGrammar::Loaded(wasm_path, grammar.clone()),
@@ -1325,4 +1311,29 @@ mod tests {
         assert_eq!(registry.version(), version);
         assert_eq!(registry.reload_count(), reload_count + 1);
     }
+}
+
+#[cfg(feature = "wasm-grammars")]
+fn load_wasm_grammar(wasm_path: &Path) -> Result<tree_sitter::Language> {
+    use anyhow::Context as _;
+    let wasm_bytes = std::fs::read(wasm_path)?;
+    let grammar_name = wasm_path
+        .file_stem()
+        .and_then(std::ffi::OsStr::to_str)
+        .context("invalid grammar filename")?;
+    Ok(crate::with_parser(|parser| {
+        let mut store = parser.take_wasm_store().unwrap();
+        let grammar = store.load_language(grammar_name, &wasm_bytes);
+        parser.set_wasm_store(store).unwrap();
+        grammar
+    })?)
+}
+
+#[cfg(not(feature = "wasm-grammars"))]
+fn load_wasm_grammar(wasm_path: &Path) -> Result<tree_sitter::Language> {
+    anyhow::bail!(
+        "{} is a WASM grammar, and this build does not include the WASM runtime \
+         (Cargo feature `wasm-grammars`)",
+        wasm_path.display()
+    )
 }
