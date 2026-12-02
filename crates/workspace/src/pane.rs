@@ -418,6 +418,8 @@ pub struct Pane {
     can_split_predicate:
         Option<Arc<dyn Fn(&mut Self, &dyn Any, &mut Window, &mut Context<Self>) -> bool>>,
     can_toggle_zoom: bool,
+    // NewVim: tabs controller veto hook
+    can_close_item: Option<Rc<dyn Fn(EntityId, &mut Window, &mut App) -> bool>>,
     should_display_tab_bar: Rc<dyn Fn(&Window, &mut Context<Pane>) -> bool>,
     should_display_welcome_page: bool,
     render_tab_bar_buttons: Rc<
@@ -599,6 +601,7 @@ impl Pane {
             project: project.downgrade(),
             can_drop_predicate,
             can_split_predicate: None,
+            can_close_item: None,
             can_toggle_zoom: true,
             should_display_tab_bar: Rc::new(|_, cx| TabBarSettings::get_global(cx).show),
             should_display_welcome_page: false,
@@ -840,6 +843,23 @@ impl Pane {
         >,
     ) {
         self.can_split_predicate = can_split_predicate;
+    }
+
+    // NewVim: tabs controller veto hook
+    /// Consulted synchronously for every item a close command would close, before any save prompt.
+    pub fn set_can_close_item(
+        &mut self,
+        can_close_item: Option<Rc<dyn Fn(EntityId, &mut Window, &mut App) -> bool>>,
+    ) {
+        self.can_close_item = can_close_item;
+    }
+
+    // NewVim: tabs controller veto hook
+    pub fn set_can_drop(
+        &mut self,
+        can_drop_predicate: Option<Arc<dyn Fn(&dyn Any, &mut Window, &mut App) -> bool>>,
+    ) {
+        self.can_drop_predicate = can_drop_predicate;
     }
 
     pub fn set_can_toggle_zoom(&mut self, can_toggle_zoom: bool, cx: &mut Context<Self>) {
@@ -1947,7 +1967,13 @@ impl Pane {
         // Find the items to close.
         let mut items_to_close = Vec::new();
         for item in &self.items {
-            if should_close(item.item_id()) {
+            // NewVim: tabs controller veto hook
+            if should_close(item.item_id())
+                && self
+                    .can_close_item
+                    .as_ref()
+                    .is_none_or(|can_close| can_close(item.item_id(), window, cx))
+            {
                 items_to_close.push(item.boxed_clone());
             }
         }

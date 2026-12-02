@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Measure a NewVim binary: file size, stripped size, and idle memory after launch.
-# Usage: scripts/measure.sh [path-to-binary]   (default: target/release/newvim)
+# Usage: scripts/measure.sh [path-to-binary [app args...]]   (default: target/release/newvim)
+# Pass `--user-data-dir DIR` after the binary to measure with a fixed, throwaway profile.
 # Prints one line of `key=value` pairs so results can be pasted into docs/measurements.md
 # and compared against the budgets there. macOS and Linux.
 set -euo pipefail
 bin="${1:-target/release/newvim}"
+shift || true
 settle="${SETTLE_SECONDS:-10}"
 
 size() { wc -c < "$1" | tr -d ' '; }
@@ -15,7 +17,7 @@ trap 'rm -f "$stripped"' EXIT
 cp "$bin" "$stripped"
 strip "$stripped" 2>/dev/null || true
 
-"$bin" >/dev/null 2>&1 &
+"$bin" "$@" >/dev/null 2>&1 &
 pid=$!
 sleep "$settle"
 rss_kb="$(ps -o rss= -p "$pid" | tr -d ' ')"

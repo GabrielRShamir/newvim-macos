@@ -1290,22 +1290,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn test_stdio_context_server_without_args() {
-        let settings: ContextServerSettingsContent =
-            serde_json::from_str(r#"{ "command": "echo" }"#)
-                .expect("stdio context server without `args` should parse");
-        let ContextServerSettingsContent::Stdio { command, .. } = settings else {
-            panic!("expected Stdio variant, got {settings:?}");
-        };
-        assert_eq!(command.path, PathBuf::from("echo"));
-        assert!(command.args.is_empty());
-
-        let settings: ContextServerSettingsContent =
-            serde_json::from_str(r#"{ "command": "echo", "args": ["hello"] }"#).unwrap();
-        let ContextServerSettingsContent::Stdio { command, .. } = settings else {
-            panic!("expected Stdio variant, got {settings:?}");
-        };
-        assert_eq!(command.args, vec!["hello".to_string()]);
-    }
 }

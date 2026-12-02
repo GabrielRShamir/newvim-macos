@@ -176,6 +176,11 @@ impl<B: Backend> TabsController<B> {
         self.delegate = Box::new(delegate);
     }
 
+    /// The backend, for host operations the controller does not cover.
+    pub fn backend_mut(&mut self) -> &mut B {
+        &mut self.backend
+    }
+
     /// Return pane IDs in layout order.
     pub fn all_pane_ids(&self) -> Vec<B::PaneId> {
         self.backend.all_pane_ids()

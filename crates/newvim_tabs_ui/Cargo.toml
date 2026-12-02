@@ -1,0 +1,29 @@
+[package]
+name = "newvim_tabs_ui"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-or-later"
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/newvim_tabs_ui.rs"
+doctest = false
+
+[dependencies]
+collections.workspace = true
+gpui.workspace = true
+newvim_module.workspace = true
+newvim_tabs.workspace = true
+settings.workspace = true
+workspace.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+project = { workspace = true, features = ["test-support"] }
+settings = { workspace = true, features = ["test-support"] }
+theme = { workspace = true, features = ["test-support"] }
+theme_settings.workspace = true
+workspace = { workspace = true, features = ["test-support"] }

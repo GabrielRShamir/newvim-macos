@@ -5644,6 +5644,7 @@ dependencies = [
  "newvim_module",
  "newvim_org_ui",
  "newvim_playground",
+ "newvim_tabs_ui",
  "newvim_tailnet",
  "newvim_welcome",
  "node_runtime",
@@ -5753,6 +5754,21 @@ name = "newvim_tabs"
 version = "0.1.0"
 dependencies = [
  "newvim_panes",
+]
+
+[[package]]
+name = "newvim_tabs_ui"
+version = "0.1.0"
+dependencies = [
+ "collections",
+ "gpui",
+ "newvim_module",
+ "newvim_tabs",
+ "project",
+ "settings",
+ "theme",
+ "theme_settings",
+ "workspace",
 ]
 
 [[package]]
@@ -13183,28 +13199,3 @@ dependencies = [
  "syn 2.0.117",
  "winnow 1.0.2",
 ]
-
-[[patch.unused]]
-name = "cpal"
-version = "0.18.2"
-source = "git+https://github.com/RustAudio/cpal?rev=e1612d5d98152f8dc2a62e1b51ef7cbf4f7f26b7#e1612d5d98152f8dc2a62e1b51ef7cbf4f7f26b7"
-
-[[patch.unused]]
-name = "crash-context"
-version = "0.8.0"
-source = "git+https://github.com/rust-minidump/minidump-writer?rev=911b04e09b79b736cc15cbe712e83e2d3f348bb9#911b04e09b79b736cc15cbe712e83e2d3f348bb9"
-
-[[patch.unused]]
-name = "libwebrtc"
-version = "0.3.26"
-source = "git+https://github.com/zed-industries/livekit-rust-sdks?rev=fbda05eb278b4a7c5be8fc9b2a92e9b62e732236#fbda05eb278b4a7c5be8fc9b2a92e9b62e732236"
-
-[[patch.unused]]
-name = "livekit"
-version = "0.7.32"
-source = "git+https://github.com/zed-industries/livekit-rust-sdks?rev=fbda05eb278b4a7c5be8fc9b2a92e9b62e732236#fbda05eb278b4a7c5be8fc9b2a92e9b62e732236"
-
-[[patch.unused]]
-name = "webrtc-sys"
-version = "0.3.23"
-source = "git+https://github.com/zed-industries/livekit-rust-sdks?rev=fbda05eb278b4a7c5be8fc9b2a92e9b62e732236#fbda05eb278b4a7c5be8fc9b2a92e9b62e732236"

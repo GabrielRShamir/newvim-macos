@@ -202,6 +202,36 @@ pub struct ItemSettingsContent {
     ///
     /// Default: hover
     pub show_close_button: Option<ShowCloseButton>,
+    /// NewVim: which tab and pane operations are allowed.
+    ///
+    /// Default: default
+    pub preset: Option<TabsPreset>,
+}
+
+/// NewVim: Bonsplit-style policy presets for tabs and panes.
+#[derive(
+    Copy,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    Default,
+    Serialize,
+    Deserialize,
+    JsonSchema,
+    MergeFrom,
+    strum::VariantArray,
+    strum::VariantNames,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum TabsPreset {
+    /// Every tab and pane operation is allowed.
+    #[default]
+    Default,
+    /// Splitting is disabled.
+    SinglePane,
+    /// Splitting, closing and moving tabs are disabled.
+    ReadOnly,
 }
 
 #[with_fallible_options]

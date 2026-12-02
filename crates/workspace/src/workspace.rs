@@ -1535,6 +1535,8 @@ pub struct Workspace {
     zoomed_position: Option<DockPosition>,
     maximized_pane: Option<WeakEntity<Pane>>,
     center: PaneGroup,
+    // NewVim: tabs controller veto hook
+    can_split: Option<Rc<dyn Fn(&Entity<Pane>, SplitDirection, &mut Window, &mut App) -> bool>>,
     left_dock: Entity<Dock>,
     bottom_dock: Entity<Dock>,
     right_dock: Entity<Dock>,
@@ -1926,6 +1928,7 @@ impl Workspace {
             maximized_pane: None,
             previous_dock_drag_coordinates: None,
             center,
+            can_split: None,
             panes: vec![center_pane.clone()],
             panes_by_item: Default::default(),
             active_pane: center_pane.clone(),
@@ -5440,6 +5443,9 @@ impl Workspace {
                 let split_off_pane = self
                     .find_pane_in_direction(direction, cx)
                     .unwrap_or_else(|| self.active_pane.clone());
+                if self.split_vetoed(&split_off_pane, direction, window, cx) {
+                    return;
+                }
                 let new_pane = self.add_pane(window, cx);
                 self.center.split(&split_off_pane, &new_pane, direction);
                 new_pane
@@ -5708,7 +5714,9 @@ impl Workspace {
         let destination = match self.find_pane_in_direction(action.direction, cx) {
             Some(destination) => destination,
             None => {
-                if !action.clone && self.active_pane.read(cx).items_len() < 2 {
+                if (!action.clone && self.active_pane.read(cx).items_len() < 2)
+                    || self.split_vetoed(&self.active_pane, action.direction, window, cx)
+                {
                     return;
                 }
                 let new_pane = self.add_pane(window, cx);
@@ -6025,6 +6033,34 @@ impl Workspace {
         }
     }
 
+    // NewVim: tabs controller veto hook
+    /// Consulted before any center pane split. A vetoed `split_pane` returns the source pane.
+    pub fn set_can_split(
+        &mut self,
+        can_split: Option<
+            Rc<dyn Fn(&Entity<Pane>, SplitDirection, &mut Window, &mut App) -> bool>,
+        >,
+    ) {
+        self.can_split = can_split;
+    }
+
+    fn split_vetoed(
+        &self,
+        pane: &Entity<Pane>,
+        direction: SplitDirection,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> bool {
+        self.can_split
+            .clone()
+            .is_some_and(|can_split| !can_split(pane, direction, window, cx))
+    }
+
+    // NewVim: read-only layout order for the tabs controller.
+    pub fn center(&self) -> &PaneGroup {
+        &self.center
+    }
+
     pub fn split_pane(
         &mut self,
         pane_to_split: Entity<Pane>,
@@ -6032,6 +6068,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<Pane> {
+        if self.split_vetoed(&pane_to_split, split_direction, window, cx) {
+            return pane_to_split;
+        }
         let new_pane = self.add_pane(window, cx);
         self.center
             .split(&pane_to_split, &new_pane, split_direction);
@@ -6046,6 +6085,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.split_vetoed(&pane, direction, window, cx) {
+            return;
+        }
         let Some(item) = pane.update(cx, |pane, cx| pane.take_active_item(window, cx)) else {
             return;
         };
@@ -6067,7 +6109,7 @@ impl Workspace {
         let Some(item) = pane.read(cx).active_item() else {
             return Task::ready(None);
         };
-        if !item.can_split(cx) {
+        if !item.can_split(cx) || self.split_vetoed(&pane, direction, window, cx) {
             return Task::ready(None);
         }
         let task = item.clone_on_split(self.database_id(), window, cx);

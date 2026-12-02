@@ -1131,7 +1131,10 @@
     "commit_editor": "expanded",
   },
   // Whether to use language servers to provide code intelligence.
-  "enable_language_server": true,
+  // Off by default: NewVim starts no helper programs until you ask for them. Turn it on
+  // here for every language, or for one language under "languages". A server then starts
+  // the first time a file of its language is opened.
+  "enable_language_server": false,
   // Whether to perform linked edits of associated ranges, if the language server supports it.
   // For example, when editing opening <html> tag, the contents of the closing </html> tag will be edited as well.
   "linked_edits": true,
@@ -1236,6 +1239,15 @@
     // 3. Mark files with errors and warnings:
     //    "all"
     "show_diagnostics": "off",
+    // Which tab and pane operations are allowed (NewVim).
+    //
+    // 1. Everything (default)
+    //     "default"
+    // 2. No splitting
+    //     "single_pane"
+    // 3. No splitting, closing or moving tabs
+    //     "read_only"
+    "preset": "default",
   },
   // Settings related to preview tabs.
   "preview_tabs": {

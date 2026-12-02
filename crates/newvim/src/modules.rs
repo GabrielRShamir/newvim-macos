@@ -28,6 +28,8 @@ pub static MODULES: &[Module] = &[
     newvim_playground::MODULE,
     #[cfg(feature = "tailscale")]
     newvim_tailnet::MODULE,
+    #[cfg(feature = "tabs")]
+    newvim_tabs_ui::MODULE,
     #[cfg(feature = "settings-ui")]
     Module::new(
         "settings-ui",
