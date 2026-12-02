@@ -726,6 +726,7 @@ impl VsCodeSettings {
                         ShowCloseButton::Hidden
                     }
                 }),
+            preset: None,
         })
     }
 

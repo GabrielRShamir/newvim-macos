@@ -1236,6 +1236,15 @@
     // 3. Mark files with errors and warnings:
     //    "all"
     "show_diagnostics": "off",
+    // Which tab and pane operations are allowed (NewVim).
+    //
+    // 1. Everything (default)
+    //     "default"
+    // 2. No splitting
+    //     "single_pane"
+    // 3. No splitting, closing or moving tabs
+    //     "read_only"
+    "preset": "default",
   },
   // Settings related to preview tabs.
   "preview_tabs": {

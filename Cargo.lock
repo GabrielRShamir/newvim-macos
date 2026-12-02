@@ -5641,6 +5641,7 @@ dependencies = [
  "newvim_import",
  "newvim_module",
  "newvim_playground",
+ "newvim_tabs_ui",
  "newvim_welcome",
  "node_runtime",
  "paths",
@@ -5730,6 +5731,21 @@ name = "newvim_tabs"
 version = "0.1.0"
 dependencies = [
  "newvim_panes",
+]
+
+[[package]]
+name = "newvim_tabs_ui"
+version = "0.1.0"
+dependencies = [
+ "collections",
+ "gpui",
+ "newvim_module",
+ "newvim_tabs",
+ "project",
+ "settings",
+ "theme",
+ "theme_settings",
+ "workspace",
 ]
 
 [[package]]

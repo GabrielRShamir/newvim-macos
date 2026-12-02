@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 # One feature per module (docs/adr/0001). `--no-default-features` is the core editor.
-default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions"]
+default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tabs"]
 # Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
 syntax = ["languages/load-grammars"]
 # Grammars compiled to WASM (from extensions). Adds wasmtime, about 6.7 MB. Off by default.
@@ -31,6 +31,8 @@ extensions = ["dep:newvim_extensions"]
 playground = ["dep:newvim_playground", "keymap-editor"]
 # The editing style page needs Vim mode to exist so it can switch to it.
 welcome = ["dep:newvim_welcome", "vim"]
+# Bonsplit-style tab and pane policies (the `tabs.preset` setting) over the workspace.
+tabs = ["dep:newvim_tabs_ui"]
 
 [dependencies]
 collections.workspace = true
@@ -55,6 +57,7 @@ newvim_extensions = { workspace = true, optional = true }
 newvim_import = { workspace = true, optional = true }
 newvim_module.workspace = true
 newvim_playground = { workspace = true, optional = true }
+newvim_tabs_ui = { workspace = true, optional = true }
 newvim_welcome = { workspace = true, optional = true }
 node_runtime.workspace = true
 paths.workspace = true
