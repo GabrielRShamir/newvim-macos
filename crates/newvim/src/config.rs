@@ -44,6 +44,11 @@ struct KeymapState {
 
 impl Global for KeymapState {}
 
+/// Set again after every key binding reload. Modules that cache bindings observe it.
+pub struct KeymapsReloaded;
+
+impl Global for KeymapsReloaded {}
+
 /// Load settings and key bindings, create the files on first launch, and keep watching.
 pub fn init(fs: Arc<dyn Fs>, modules: &'static [Module], cx: &mut App) {
     let settings_path = paths::settings_file();
@@ -207,6 +212,8 @@ pub fn reload_keymaps(cx: &mut App) {
         &mut problems,
         cx,
     );
+
+    cx.set_global(KeymapsReloaded);
 
     struct KeymapError;
     let id = NotificationId::unique::<KeymapError>();

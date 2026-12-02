@@ -42,6 +42,7 @@ members = [
     "crates/http_client",
     "crates/icons",
     "crates/json_schema_store",
+    "crates/keymap_editor",
     "crates/language",
     "crates/language_core",
     "crates/language_detection",
@@ -61,6 +62,7 @@ members = [
     "crates/newvim_tabs",
     "crates/newvim_tailscale",
     "crates/node_runtime",
+    "crates/notifications",
     "crates/open_path_prompt",
     "crates/path",
     "crates/paths",
@@ -236,6 +238,8 @@ ztracing_macro = { path = "crates/ztracing_macro" }
 vim = { path = "crates/vim" }
 which_key = { path = "crates/which_key" }
 theme_selector = { path = "crates/theme_selector" }
+notifications = { path = "crates/notifications" }
+keymap_editor = { path = "crates/keymap_editor" }
 
 #
 # External crates

@@ -20,6 +20,18 @@ pub static MODULES: &[Module] = &[
         "Shows what the next key can do after a prefix key",
         which_key::init,
     ),
+    #[cfg(feature = "keymap-editor")]
+    Module::new(
+        "keymap-editor",
+        "Search key bindings and rebind by pressing keys",
+        |cx| {
+            keymap_editor::init(cx);
+            cx.observe_global::<crate::config::KeymapsReloaded>(|cx| {
+                keymap_editor::KeymapEventChannel::trigger_keymap_changed(cx)
+            })
+            .detach();
+        },
+    ),
     #[cfg(feature = "theme-selector")]
     Module::new(
         "theme-selector",
