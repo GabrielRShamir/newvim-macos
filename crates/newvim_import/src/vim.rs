@@ -15,7 +15,11 @@ pub(crate) struct State {
 
 impl State {
     pub fn new() -> Self {
-        State { leader: "\\".into(), shiftwidth: None, tabstop: None }
+        State {
+            leader: "\\".into(),
+            shiftwidth: None,
+            tabstop: None,
+        }
     }
 
     /// Settings that depend on more than one option.
@@ -45,7 +49,11 @@ pub(crate) fn import(text: &str, out: &mut Import) {
             }
             continue;
         }
-        let word = line.split_whitespace().next().unwrap_or("").trim_end_matches('!');
+        let word = line
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .trim_end_matches('!');
         if matches!(word, "function" | "func" | "fun" | "fu") {
             block_end = Some(Box::new(|l| l.starts_with("endf")));
         } else if word.starts_with("aug") && !line.to_ascii_uppercase().ends_with(" END") {
@@ -129,7 +137,11 @@ fn let_statement(rest: &str, state: &mut State) -> Result<(), String> {
         });
     }
     let value = value.trim().trim_matches(['"', '\'']);
-    state.leader = if value.eq_ignore_ascii_case("\\<space>") { " ".into() } else { value.into() };
+    state.leader = if value.eq_ignore_ascii_case("\\<space>") {
+        " ".into()
+    } else {
+        value.into()
+    };
     Ok(())
 }
 
@@ -248,7 +260,10 @@ pub(crate) fn option(
         Opt::Bool(flag) => (Some(*flag), ""),
         Opt::Str(text) => (None, text.as_str()),
     };
-    let number = || text.parse::<u32>().map_err(|_| format!("expected a number, found '{text}'"));
+    let number = || {
+        text.parse::<u32>()
+            .map_err(|_| format!("expected a number, found '{text}'"))
+    };
     let switch = || flag.ok_or_else(|| "expected an on/off option".to_string());
     match name {
         "number" | "nu" => out.set_nested("gutter", "line_numbers", json!(switch()?)),
@@ -260,7 +275,10 @@ pub(crate) fn option(
         "shiftwidth" | "sw" => state.shiftwidth = Some(number()?),
         "softtabstop" | "sts" => return Err("covered by `tab_size`".into()),
         "expandtab" | "et" => out.set("hard_tabs", json!(!switch()?)),
-        "wrap" => out.set("soft_wrap", json!(if switch()? { "editor_width" } else { "none" })),
+        "wrap" => out.set(
+            "soft_wrap",
+            json!(if switch()? { "editor_width" } else { "none" }),
+        ),
         "textwidth" | "tw" => out.set("preferred_line_length", json!(number()?)),
         "colorcolumn" | "cc" => {
             let columns: Vec<u32> = text.split(',').filter_map(|c| c.parse().ok()).collect();
@@ -272,7 +290,10 @@ pub(crate) fn option(
         "scrolloff" | "so" => out.set("vertical_scroll_margin", json!(number()?.min(99))),
         "sidescrolloff" | "siso" => out.set("horizontal_scroll_margin", json!(number()?.min(99))),
         "cursorline" | "cul" => {
-            out.set("current_line_highlight", json!(if switch()? { "all" } else { "none" }));
+            out.set(
+                "current_line_highlight",
+                json!(if switch()? { "all" } else { "none" }),
+            );
         }
         "smartcase" | "scs" => {
             let on = switch()?;
@@ -289,7 +310,10 @@ pub(crate) fn option(
             }
             out.set_nested("vim", "use_system_clipboard", json!("always"));
         }
-        "list" => out.set("show_whitespaces", json!(if switch()? { "all" } else { "selection" })),
+        "list" => out.set(
+            "show_whitespaces",
+            json!(if switch()? { "all" } else { "selection" }),
+        ),
         "splitright" | "spr" => {
             let side = if switch()? { "right" } else { "left" };
             out.set("pane_split_direction_vertical", json!(side));
@@ -299,12 +323,18 @@ pub(crate) fn option(
             out.set("pane_split_direction_horizontal", json!(side));
         }
         "autowrite" | "aw" | "autowriteall" | "awa" => {
-            out.set("autosave", json!(if switch()? { "on_focus_change" } else { "off" }));
+            out.set(
+                "autosave",
+                json!(if switch()? { "on_focus_change" } else { "off" }),
+            );
         }
         "fixendofline" | "fixeol" => out.set("ensure_final_newline_on_save", json!(switch()?)),
         "guifont" | "gfn" => {
             let (family, size) = text.split_once(":h").unwrap_or((text, ""));
-            out.set("buffer_font_family", json!(family.replace("\\ ", " ").replace('_', " ")));
+            out.set(
+                "buffer_font_family",
+                json!(family.replace("\\ ", " ").replace('_', " ")),
+            );
             if let Ok(size) = size.parse::<f32>() {
                 out.set("buffer_font_size", json!(size));
             }

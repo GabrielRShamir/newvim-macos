@@ -2,13 +2,10 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::item::test::TestItem;
-use agent_settings::AgentSettings;
-use client::proto;
 use fs::{FakeFs, Fs};
 use gpui::{TestAppContext, VisualTestContext};
-use project::DisableAiSettings;
 use serde_json::json;
-use settings::{Settings, SettingsStore};
+use settings::SettingsStore;
 use util::path;
 
 fn init_test(cx: &mut TestAppContext) {
@@ -16,7 +13,7 @@ fn init_test(cx: &mut TestAppContext) {
         let settings_store = SettingsStore::test(cx);
         cx.set_global(settings_store);
         theme_settings::init(theme::LoadThemes::JustBase, cx);
-        DisableAiSettings::register(cx);
+        cx.set_global(MultiWorkspaceEnabled(true));
     });
 }
 
@@ -65,7 +62,7 @@ async fn test_sidebar_disabled_when_disable_ai_is_enabled(cx: &mut TestAppContex
     });
 
     cx.update(|_window, cx| {
-        DisableAiSettings::override_global(DisableAiSettings { disable_ai: true }, cx);
+        cx.set_global(MultiWorkspaceEnabled(false));
     });
     cx.run_until_parked();
 
@@ -91,7 +88,7 @@ async fn test_sidebar_disabled_when_disable_ai_is_enabled(cx: &mut TestAppContex
     });
 
     cx.update(|_window, cx| {
-        DisableAiSettings::override_global(DisableAiSettings { disable_ai: false }, cx);
+        cx.set_global(MultiWorkspaceEnabled(true));
     });
     cx.run_until_parked();
 
@@ -140,9 +137,7 @@ async fn test_multi_workspace_collapses_when_agent_is_disabled(cx: &mut TestAppC
     });
 
     cx.update(|_window, cx| {
-        let mut settings = AgentSettings::get_global(cx).clone();
-        settings.enabled = false;
-        AgentSettings::override_global(settings, cx);
+        cx.set_global(MultiWorkspaceEnabled(false));
     });
     cx.run_until_parked();
 
@@ -317,43 +312,6 @@ async fn test_open_new_window_does_not_open_sidebar_on_existing_window(cx: &mut 
 }
 
 #[gpui::test]
-async fn test_open_directory_in_existing_window_opens_sidebar(cx: &mut TestAppContext) {
-    init_test(cx);
-
-    let app_state = cx.update(AppState::test);
-    let fs = app_state.fs.as_fake();
-    fs.insert_tree(path!("/project_a"), json!({ "file.txt": "" }))
-        .await;
-    fs.insert_tree(path!("/project_b"), json!({ "file.txt": "" }))
-        .await;
-
-    let project = Project::test(app_state.fs.clone(), [path!("/project_a").as_ref()], cx).await;
-    let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project, window, cx));
-    cx.run_until_parked();
-
-    cx.update(|cx| {
-        open_paths(
-            &[PathBuf::from(path!("/project_b"))],
-            app_state,
-            OpenOptions::default(),
-            cx,
-        )
-    })
-    .await
-    .unwrap();
-
-    window
-        .read_with(cx, |mw, _cx| {
-            assert!(
-                mw.sidebar_open(),
-                "adding a directory to an existing window opens the sidebar by default",
-            );
-            assert_eq!(mw.workspaces().count(), 2);
-        })
-        .unwrap();
-}
-
-#[gpui::test]
 async fn test_open_directory_in_existing_window_respects_auto_open_setting(
     cx: &mut TestAppContext,
 ) {
@@ -365,12 +323,6 @@ async fn test_open_directory_in_existing_window_respects_auto_open_setting(
         .await;
     fs.insert_tree(path!("/project_b"), json!({ "file.txt": "" }))
         .await;
-
-    cx.update(|cx| {
-        let mut settings = AgentSettings::get_global(cx).clone();
-        settings.threads_sidebar.auto_open = false;
-        AgentSettings::override_global(settings, cx);
-    });
 
     let project = Project::test(app_state.fs.clone(), [path!("/project_a").as_ref()], cx).await;
     let window = cx.add_window(|window, cx| MultiWorkspace::test_new(project, window, cx));
@@ -457,119 +409,6 @@ async fn test_open_directory_in_empty_workspace_does_not_open_sidebar(cx: &mut T
             );
         })
         .unwrap();
-}
-
-#[gpui::test]
-async fn test_local_files_reuse_local_workspace_when_non_local_workspace_is_active(
-    cx: &mut TestAppContext,
-) {
-    init_test(cx);
-    let app_state = cx.update(AppState::test);
-    app_state
-        .fs
-        .as_fake()
-        .insert_tree(
-            path!("/"),
-            json!({
-                "local": { "inside.txt": "" },
-                "outside": { "loose.txt": "" },
-            }),
-        )
-        .await;
-    cx.update(|cx| {
-        cx.default_global::<ProjectItemRegistry>()
-            .build_project_item_for_path_fns
-            .push(|_, _, _, _| {
-                let build_item: WorkspaceItemBuilder =
-                    Box::new(|_, _, cx| cx.new(TestItem::new).boxed_clone());
-                Some(Task::ready(Ok((None, build_item))))
-            });
-    });
-
-    let remote_project = Project::test(FakeFs::new(cx.executor()), [], cx).await;
-    remote_project.update(cx, |project, _| project.mark_as_collab_for_testing());
-    let local_project = Project::test(app_state.fs.clone(), [path!("/local").as_ref()], cx).await;
-    let window =
-        cx.add_window(|window, cx| MultiWorkspace::test_new(remote_project.clone(), window, cx));
-    let (remote_workspace, local_workspace) = window
-        .update(cx, |multi_workspace, window, cx| {
-            multi_workspace.open_sidebar(cx);
-            let remote_workspace = multi_workspace.workspace().clone();
-            let local_workspace = multi_workspace.test_add_workspace(local_project, window, cx);
-            (remote_workspace, local_workspace)
-        })
-        .unwrap();
-
-    for (path, wait) in [
-        (path!("/outside/loose.txt"), false),
-        (path!("/local/inside.txt"), true),
-    ] {
-        window
-            .update(cx, |multi_workspace, window, cx| {
-                multi_workspace.activate(remote_workspace.clone(), None, window, cx);
-                window.activate_window();
-            })
-            .unwrap();
-        let result = cx
-            .update(|cx| {
-                open_paths(
-                    &[PathBuf::from(path)],
-                    app_state.clone(),
-                    OpenOptions {
-                        wait,
-                        ..Default::default()
-                    },
-                    cx,
-                )
-            })
-            .await
-            .unwrap();
-
-        assert_eq!(result.window, window, "{path}, wait: {wait}");
-        assert_eq!(result.workspace, local_workspace, "{path}, wait: {wait}");
-        assert_eq!(cx.windows().len(), 1);
-        assert!(matches!(result.opened_items.as_slice(), [Some(Ok(_))]));
-        window
-            .read_with(cx, |multi_workspace, _| {
-                assert_eq!(multi_workspace.workspace(), &local_workspace);
-            })
-            .unwrap();
-    }
-}
-
-#[gpui::test]
-async fn test_local_workspace_lookup_skips_collab_with_same_paths(cx: &mut TestAppContext) {
-    init_test(cx);
-
-    let fs = FakeFs::new(cx.executor());
-    fs.insert_tree(path!("/project"), json!({})).await;
-
-    let collab_project = Project::test(fs.clone(), [path!("/project").as_ref()], cx).await;
-    collab_project.update(cx, |project, _| project.mark_as_collab_for_testing());
-
-    let local_project = Project::test(fs, [path!("/project").as_ref()], cx).await;
-    let (multi_workspace, cx) = setup_multi_workspace(&[collab_project, local_project], cx);
-
-    let paths = PathList::new(&[PathBuf::from(path!("/project"))]);
-
-    let local_workspace =
-        multi_workspace.read_with(cx, |multi_workspace, _| multi_workspace.workspace().clone());
-    let workspace = multi_workspace
-        .update_in(cx, |multi_workspace, window, cx| {
-            multi_workspace.find_or_create_local_workspace(
-                paths,
-                None,
-                None,
-                OpenMode::Activate,
-                None,
-                window,
-                cx,
-            )
-        })
-        .await
-        .unwrap();
-
-    assert_eq!(workspace, local_workspace);
 }
 
 #[gpui::test]
@@ -1848,39 +1687,6 @@ async fn test_nearest_retained_workspace(cx: &mut TestAppContext) {
             ),
             None,
             "no workspace should be returned when every candidate is excluded"
-        );
-    });
-}
-
-#[gpui::test]
-async fn test_nearest_retained_workspace_skips_disconnected_workspace(cx: &mut TestAppContext) {
-    init_test(cx);
-    let fs = FakeFs::new(cx.executor());
-    fs.insert_tree("/project-a", json!({})).await;
-    fs.insert_tree("/project-b", json!({})).await;
-
-    let project_a = Project::test(fs.clone(), ["/project-a".as_ref()], cx).await;
-    let project_b = Project::test(fs, ["/project-b".as_ref()], cx).await;
-    let key_a = project_a.read_with(cx, |project, cx| project.project_group_key(cx));
-    let (multi_workspace, cx) = setup_multi_workspace(&[project_a.clone(), project_b.clone()], cx);
-
-    project_b.update(cx, |project, cx| {
-        project.mark_as_collab_for_testing();
-        project.disconnected_from_host(cx);
-    });
-    cx.run_until_parked();
-
-    multi_workspace.update(cx, |multi_workspace, cx| {
-        let group_a_index = multi_workspace
-            .project_groups(cx)
-            .iter()
-            .position(|group| group.key == key_a)
-            .expect("project group A should exist");
-
-        assert_eq!(
-            multi_workspace.nearest_retained_workspace(group_a_index, &[], cx),
-            None,
-            "a disconnected workspace should not be selected as a fallback"
         );
     });
 }

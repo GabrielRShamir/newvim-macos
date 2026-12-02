@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Result, anyhow, bail};
-use cloud_api_types::ExtensionProvides;
 use collections::{BTreeMap, BTreeSet, HashMap};
 use fs::Fs;
 use futures::StreamExt as _;
@@ -789,4 +788,18 @@ mod next_schema_version_tests {
         assert!(entry.is_opt_in_for(&julia));
         assert!(!entry.is_opt_in_for(&markdown));
     }
+}
+
+/// What an extension contributes. Was `cloud_api_types::ExtensionProvides` in Zed.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ExtensionProvides {
+    Languages,
+    Themes,
+    IconThemes,
+    Grammars,
+    LanguageServers,
+    DebugAdapters,
+    ContextServers,
+    Snippets,
 }

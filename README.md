@@ -4,7 +4,7 @@
 
 Created in [T3 Code](https://t3.codes).
 
-A plain text editor built from [Zed](https://github.com/zed-industries/zed)'s editor crates, with no AI, collaboration, or telemetry wired in.
+A plain text editor built from [Zed](https://github.com/zed-industries/zed)'s editor crates, with AI, telemetry, sign-in and collaboration removed, not just switched off. It is made of switchable modules; see `docs/adr/0001-modular-architecture.md`.
 
 ## Build & run
 
@@ -16,6 +16,8 @@ cargo run -- path/to/file.txt
 ## Layout
 
 - `crates/newvim` — the app (`main.rs` wires up editor, workspace, find/replace, go-to-line, file finder, command palette).
-- `crates/*` (everything else) — vendored Zed crates. Re-sync with `scripts/vendor_zed.py <zed-checkout>`; it re-applies the small patches listed in that script.
+- `crates/newvim_*` — first-party modules and libraries (`newvim_panes`, `newvim_import`, `newvim_org`, `newvim_tabs`, `newvim_tailscale`).
+- `crates/*` (everything else) — vendored Zed crates, edited in place. `scripts/vendor_zed.py` made the first copy; upstream re-syncs are now git merges.
+- `docs/adr/` — one decision record per roadmap phase. `docs/measurements.md` — size and memory per phase.
 
 Vendored Zed code is GPL-3.0-or-later (see `LICENSE-GPL`).

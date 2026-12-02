@@ -2,7 +2,12 @@ use super::*;
 use serde_json::json;
 
 fn binding<'a>(import: &'a Import, context: &str, keys: &str) -> Option<&'a Value> {
-    import.keymap.iter().find(|s| s.context == context)?.bindings.get(keys)
+    import
+        .keymap
+        .iter()
+        .find(|s| s.context == context)?
+        .bindings
+        .get(keys)
 }
 
 const NORMAL: &str = "vim_mode == normal && !menu";
@@ -10,10 +15,22 @@ const INSERT: &str = "vim_mode == insert";
 
 #[test]
 fn detects_source_from_file_name() {
-    assert_eq!(Source::detect(Path::new("/home/me/.vimrc")), Some(Source::Vim));
-    assert_eq!(Source::detect(Path::new("nvim/init.vim")), Some(Source::Vim));
-    assert_eq!(Source::detect(Path::new("nvim/init.lua")), Some(Source::Lua));
-    assert_eq!(Source::detect(Path::new(".emacs.d/init.el")), Some(Source::Emacs));
+    assert_eq!(
+        Source::detect(Path::new("/home/me/.vimrc")),
+        Some(Source::Vim)
+    );
+    assert_eq!(
+        Source::detect(Path::new("nvim/init.vim")),
+        Some(Source::Vim)
+    );
+    assert_eq!(
+        Source::detect(Path::new("nvim/init.lua")),
+        Some(Source::Lua)
+    );
+    assert_eq!(
+        Source::detect(Path::new(".emacs.d/init.el")),
+        Some(Source::Emacs)
+    );
     assert_eq!(Source::detect(Path::new("notes.txt")), None);
 }
 
@@ -34,16 +51,29 @@ set foldmethod=marker
     );
     assert_eq!(import.settings["gutter"], json!({ "line_numbers": true }));
     assert_eq!(import.settings["relative_line_numbers"], json!("enabled"));
-    assert_eq!(import.settings["tab_size"], json!(4), "shiftwidth wins over tabstop");
+    assert_eq!(
+        import.settings["tab_size"],
+        json!(4),
+        "shiftwidth wins over tabstop"
+    );
     assert_eq!(import.settings["hard_tabs"], json!(false));
     assert_eq!(import.settings["soft_wrap"], json!("none"));
     assert_eq!(import.settings["vertical_scroll_margin"], json!(5));
-    assert_eq!(import.settings["vim"], json!({ "use_system_clipboard": "always" }));
+    assert_eq!(
+        import.settings["vim"],
+        json!({ "use_system_clipboard": "always" })
+    );
     assert_eq!(import.settings["wrap_guides"], json!([80, 120]));
 
-    let skipped: Vec<(usize, &str)> =
-        import.skipped.iter().map(|s| (s.line, s.text.as_str())).collect();
-    assert_eq!(skipped, [(3, "set nocompatible"), (9, "set foldmethod=marker")]);
+    let skipped: Vec<(usize, &str)> = import
+        .skipped
+        .iter()
+        .map(|s| (s.line, s.text.as_str()))
+        .collect();
+    assert_eq!(
+        skipped,
+        [(3, "set nocompatible"), (9, "set foldmethod=marker")]
+    );
     assert!(import.skipped[1].reason.contains("foldmethod"));
 }
 
@@ -66,17 +96,26 @@ cnoremap w!! w !sudo tee %
 nmap <leader>c <Plug>(comment)
 "#,
     );
-    assert_eq!(binding(&import, NORMAL, "space w"), Some(&json!("workspace::Save")));
+    assert_eq!(
+        binding(&import, NORMAL, "space w"),
+        Some(&json!("workspace::Save"))
+    );
     assert_eq!(
         binding(&import, NORMAL, "ctrl-h"),
         Some(&json!(["workspace::SendKeystrokes", "ctrl-w h"]))
     );
-    assert_eq!(binding(&import, INSERT, "j k"), Some(&json!("vim::NormalBefore")));
+    assert_eq!(
+        binding(&import, INSERT, "j k"),
+        Some(&json!("vim::NormalBefore"))
+    );
     assert_eq!(
         binding(&import, "vim_mode == visual && !menu", "<"),
         Some(&json!(["workspace::SendKeystrokes", "< g v"]))
     );
-    assert_eq!(binding(&import, NORMAL, "space f f"), Some(&json!("file_finder::Toggle")));
+    assert_eq!(
+        binding(&import, NORMAL, "space f f"),
+        Some(&json!("file_finder::Toggle"))
+    );
     assert_eq!(binding(&import, NORMAL, "shift-q"), Some(&Value::Null));
     assert_eq!(
         binding(&import, "VimControl && !menu", "shift-y"),
@@ -107,7 +146,11 @@ vim.opt.number = true
 EOF
 "#,
     );
-    assert_eq!(import.settings.get("gutter"), None, "function bodies are not imported");
+    assert_eq!(
+        import.settings.get("gutter"),
+        None,
+        "function bodies are not imported"
+    );
     assert_eq!(import.settings["current_line_highlight"], json!("all"));
     let lines: Vec<usize> = import.skipped.iter().map(|s| s.line).collect();
     assert_eq!(lines, [2, 6, 10, 13], "{:#?}", import.skipped);
@@ -152,21 +195,42 @@ end
     assert_eq!(import.settings["gutter"], json!({ "line_numbers": true }));
     assert_eq!(import.settings["tab_size"], json!(2));
     assert_eq!(import.settings["hard_tabs"], json!(false));
-    assert_eq!(import.settings["vim"], json!({ "use_system_clipboard": "always" }));
+    assert_eq!(
+        import.settings["vim"],
+        json!({ "use_system_clipboard": "always" })
+    );
     assert_eq!(import.settings["wrap_guides"], json!([80, 100]));
     assert_eq!(import.settings["soft_wrap"], json!("none"));
     assert_eq!(import.settings["current_line_highlight"], json!("all"));
 
-    assert_eq!(binding(&import, NORMAL, "space w"), Some(&json!("workspace::Save")));
+    assert_eq!(
+        binding(&import, NORMAL, "space w"),
+        Some(&json!("workspace::Save"))
+    );
     let yank = json!(["workspace::SendKeystrokes", "\" + y"]);
     assert_eq!(binding(&import, NORMAL, "space y"), Some(&yank));
-    assert_eq!(binding(&import, "vim_mode == visual && !menu", "space y"), Some(&yank));
-    assert_eq!(binding(&import, INSERT, "j k"), Some(&json!("vim::NormalBefore")));
-    assert_eq!(binding(&import, NORMAL, "ctrl-s"), Some(&json!("workspace::Save")));
-    assert_eq!(binding(&import, NORMAL, "space q"), Some(&json!("pane::CloseActiveItem")));
+    assert_eq!(
+        binding(&import, "vim_mode == visual && !menu", "space y"),
+        Some(&yank)
+    );
+    assert_eq!(
+        binding(&import, INSERT, "j k"),
+        Some(&json!("vim::NormalBefore"))
+    );
+    assert_eq!(
+        binding(&import, NORMAL, "ctrl-s"),
+        Some(&json!("workspace::Save"))
+    );
+    assert_eq!(
+        binding(&import, NORMAL, "space q"),
+        Some(&json!("pane::CloseActiveItem"))
+    );
 
-    let skipped: Vec<(usize, &str)> =
-        import.skipped.iter().map(|s| (s.line, s.reason.as_str())).collect();
+    let skipped: Vec<(usize, &str)> = import
+        .skipped
+        .iter()
+        .map(|s| (s.line, s.reason.as_str()))
+        .collect();
     assert_eq!(
         skipped,
         [
@@ -224,12 +288,31 @@ fn emacs_init() {
     assert_eq!(import.settings["gutter"], json!({ "line_numbers": true }));
     assert_eq!(import.settings["cursor_blink"], json!(false));
 
-    assert_eq!(binding(&import, "Workspace", "ctrl-x ctrl-s"), Some(&json!("workspace::Save")));
-    assert_eq!(binding(&import, "Editor", "ctrl-x ctrl-s"), Some(&json!("workspace::Save")));
-    assert_eq!(binding(&import, "Editor", "alt-o"), Some(&json!("workspace::ActivateNextPane")));
-    assert_eq!(binding(&import, "Editor", "ctrl-c g"), Some(&json!("go_to_line::Toggle")));
-    assert_eq!(binding(&import, "Editor", "ctrl-;"), Some(&json!("editor::ToggleComments")));
-    assert_eq!(binding(&import, "Workspace", "ctrl-;"), None, "editor actions bind in Editor only");
+    assert_eq!(
+        binding(&import, "Workspace", "ctrl-x ctrl-s"),
+        Some(&json!("workspace::Save"))
+    );
+    assert_eq!(
+        binding(&import, "Editor", "ctrl-x ctrl-s"),
+        Some(&json!("workspace::Save"))
+    );
+    assert_eq!(
+        binding(&import, "Editor", "alt-o"),
+        Some(&json!("workspace::ActivateNextPane"))
+    );
+    assert_eq!(
+        binding(&import, "Editor", "ctrl-c g"),
+        Some(&json!("go_to_line::Toggle"))
+    );
+    assert_eq!(
+        binding(&import, "Editor", "ctrl-;"),
+        Some(&json!("editor::ToggleComments"))
+    );
+    assert_eq!(
+        binding(&import, "Workspace", "ctrl-;"),
+        None,
+        "editor actions bind in Editor only"
+    );
     assert_eq!(binding(&import, "Editor", "ctrl-z"), Some(&Value::Null));
 
     let lines: Vec<usize> = import.skipped.iter().map(|s| s.line).collect();
@@ -239,25 +322,47 @@ fn emacs_init() {
 
 #[test]
 fn key_notation() {
-    assert_eq!(keys::vim_keys("<C-S-p>", "\\").as_deref(), Some("ctrl-shift-p"));
-    assert_eq!(keys::vim_keys("<leader>gG", ",").as_deref(), Some(", g shift-g"));
-    assert_eq!(keys::vim_keys("<M-Left><F12><Space>", "\\").as_deref(), Some("alt-left f12 space"));
-    assert_eq!(keys::vim_keys("a<b", "\\").as_deref(), Some("a < b"), "a lone < is a key");
+    assert_eq!(
+        keys::vim_keys("<C-S-p>", "\\").as_deref(),
+        Some("ctrl-shift-p")
+    );
+    assert_eq!(
+        keys::vim_keys("<leader>gG", ",").as_deref(),
+        Some(", g shift-g")
+    );
+    assert_eq!(
+        keys::vim_keys("<M-Left><F12><Space>", "\\").as_deref(),
+        Some("alt-left f12 space")
+    );
+    assert_eq!(
+        keys::vim_keys("a<b", "\\").as_deref(),
+        Some("a < b"),
+        "a lone < is a key"
+    );
     assert_eq!(keys::vim_keys("<Plug>(x)", "\\"), None);
-    assert_eq!(keys::emacs_keys("C-M-<return>").as_deref(), Some("ctrl-alt-enter"));
+    assert_eq!(
+        keys::emacs_keys("C-M-<return>").as_deref(),
+        Some("ctrl-alt-enter")
+    );
     assert_eq!(keys::emacs_keys("s-P").as_deref(), Some("cmd-shift-p"));
     assert_eq!(keys::emacs_keys("H-x"), None, "hyper cannot be typed");
 }
 
 #[test]
 fn output_is_valid_json_and_report_lists_skipped_lines() {
-    let import = import(Source::Vim, "set number\nnnoremap ; :\nset foldmethod=syntax\n");
+    let import = import(
+        Source::Vim,
+        "set number\nnnoremap ; :\nset foldmethod=syntax\n",
+    );
     let settings: Value = serde_json::from_str(&import.settings_json()).unwrap();
     assert_eq!(settings, json!({ "gutter": { "line_numbers": true } }));
     let keymap: Value = serde_json::from_str(&import.keymap_json()).unwrap();
     assert_eq!(keymap, json!([]), "`:` alone leaves the command line open");
     let report = import.report();
-    assert!(report.starts_with("Imported 1 settings and 0 key bindings."), "{report}");
+    assert!(
+        report.starts_with("Imported 1 settings and 0 key bindings."),
+        "{report}"
+    );
     assert!(report.contains("line 2: nnoremap ; :"), "{report}");
     assert!(report.contains("line 3: set foldmethod=syntax"), "{report}");
 }
@@ -269,7 +374,11 @@ fn output_is_valid_json_and_report_lists_skipped_lines() {
 fn emitted_actions_exist_in_shipped_keymaps() {
     let keymaps = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/keymaps");
     let mut shipped = String::new();
-    for dir in [keymaps.clone(), keymaps.join("macos"), keymaps.join("linux")] {
+    for dir in [
+        keymaps.clone(),
+        keymaps.join("macos"),
+        keymaps.join("linux"),
+    ] {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.extension().is_some_and(|e| e == "json") {
@@ -281,5 +390,8 @@ fn emitted_actions_exist_in_shipped_keymaps() {
         .into_iter()
         .filter(|action| !shipped.contains(&format!("\"{action}\"")))
         .collect();
-    assert!(missing.is_empty(), "actions not found in any shipped keymap: {missing:?}");
+    assert!(
+        missing.is_empty(),
+        "actions not found in any shipped keymap: {missing:?}"
+    );
 }

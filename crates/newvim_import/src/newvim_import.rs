@@ -97,7 +97,10 @@ impl Import {
         if !self.skipped.is_empty() {
             out.push_str(&format!("\nNot translated ({}):\n", self.skipped.len()));
             for s in &self.skipped {
-                out.push_str(&format!("  line {}: {}\n      {}\n", s.line, s.text, s.reason));
+                out.push_str(&format!(
+                    "  line {}: {}\n      {}\n",
+                    s.line, s.text, s.reason
+                ));
             }
         }
         out
@@ -118,7 +121,10 @@ impl Import {
         let section = match self.keymap.iter_mut().find(|s| s.context == context) {
             Some(section) => section,
             None => {
-                self.keymap.push(KeymapSection { context: context.into(), bindings: Map::new() });
+                self.keymap.push(KeymapSection {
+                    context: context.into(),
+                    bindings: Map::new(),
+                });
                 self.keymap.last_mut().unwrap()
             }
         };
@@ -126,7 +132,11 @@ impl Import {
     }
 
     fn skip(&mut self, line: usize, text: &str, reason: impl Into<String>) {
-        self.skipped.push(Skipped { line, text: text.trim().into(), reason: reason.into() });
+        self.skipped.push(Skipped {
+            line,
+            text: text.trim().into(),
+            reason: reason.into(),
+        });
     }
 }
 

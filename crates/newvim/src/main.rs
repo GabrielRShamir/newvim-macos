@@ -1,10 +1,9 @@
 //! NewVim: a plain text editor built from Zed's editor crates.
-//! No AI, no collaboration, no telemetry, no network: the client is wired to a blocked HTTP client
-//! and never connects. It only exists because `workspace`/`project` still require one.
+//! No AI, no collaboration, no telemetry, no sign-in. The only HTTP client linked in is
+//! `BlockedHttpClient`, which refuses every request (see docs/adr/0002).
 
 use std::{path::PathBuf, sync::Arc};
 
-use client::{Client, UserStore};
 use db::{AppDatabase, kvp::KeyValueStore};
 use fs::{Fs, RealFs};
 use gpui::{App, AppContext as _, Menu, MenuItem, TitlebarOptions, WindowOptions, point, px};
@@ -13,7 +12,7 @@ use language::LanguageRegistry;
 use node_runtime::NodeRuntime;
 use session::{AppSession, Session};
 use settings::KeymapFile;
-use workspace::{AppState, OpenOptions, WorkspaceStore};
+use workspace::{AppState, OpenOptions};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -43,33 +42,25 @@ fn main() {
         menu::init();
         zed_actions::init();
         release_channel::init(semver::Version::parse(APP_VERSION).unwrap(), cx);
-        gpui_tokio::init(cx);
         settings::init(cx);
         zlog_settings::init(cx);
         <dyn Fs>::set_global(fs.clone(), cx);
         load_embedded_fonts(cx);
 
-        // shortcut: offline Client so project/workspace compile unchanged; remove once they no longer need it.
-        let http = Arc::new(HttpClientWithUrl::new(
+        // gpui and the language-server adapters ask the app for an HTTP client; ours refuses.
+        cx.set_http_client(Arc::new(HttpClientWithUrl::new(
             Arc::new(BlockedHttpClient),
             "http://localhost",
             None,
-        ));
-        cx.set_http_client(http.clone());
-        let client = Client::new(Arc::new(clock::RealSystemClock), http, cx);
+        )));
 
         let languages = Arc::new(LanguageRegistry::new(cx.background_executor().clone()));
         let node_runtime = NodeRuntime::unavailable();
         languages::init(languages.clone(), fs.clone(), node_runtime.clone(), cx);
 
-        let user_store = cx.new(|cx| UserStore::new(client.clone(), cx));
-        let workspace_store = cx.new(|cx| WorkspaceStore::new(client.clone(), cx));
         let session = cx.foreground_executor().block_on(session);
         let app_state = Arc::new(AppState {
             languages,
-            client: client.clone(),
-            user_store,
-            workspace_store,
             fs: fs.clone(),
             build_window_options,
             node_runtime,
@@ -77,7 +68,7 @@ fn main() {
         });
         AppState::set_global(app_state.clone(), cx);
 
-        project::Project::init(&client, cx);
+        project::Project::init(cx);
         theme_settings::init(theme::LoadThemes::All(Box::new(assets::Assets)), cx);
         editor::init(cx);
         workspace::init(app_state.clone(), cx);
@@ -88,15 +79,23 @@ fn main() {
 
         load_keymap(cx);
         cx.on_action(|_: &zed_actions::Quit, cx| cx.quit());
-        cx.set_menus(vec![Menu::new("NewVim").items([MenuItem::action("Quit NewVim", zed_actions::Quit)])]);
+        cx.set_menus(vec![
+            Menu::new("NewVim").items([MenuItem::action("Quit NewVim", zed_actions::Quit)]),
+        ]);
 
         let open = if paths.is_empty() {
-            workspace::open_new(OpenOptions::default(), app_state, cx, |workspace, window, cx| {
-                editor::Editor::new_file(workspace, &Default::default(), window, cx);
-            })
+            workspace::open_new(
+                OpenOptions::default(),
+                app_state,
+                cx,
+                |workspace, window, cx| {
+                    editor::Editor::new_file(workspace, &Default::default(), window, cx);
+                },
+            )
         } else {
             let task = workspace::open_paths(&paths, app_state, OpenOptions::default(), cx);
-            cx.background_executor().spawn(async move { task.await.map(|_| ()) })
+            cx.background_executor()
+                .spawn(async move { task.await.map(|_| ()) })
         };
         cx.spawn(async move |_| {
             if let Err(e) = open.await {
@@ -140,4 +139,3 @@ fn build_window_options(_display: Option<uuid::Uuid>, _cx: &mut App) -> WindowOp
         ..Default::default()
     }
 }
-

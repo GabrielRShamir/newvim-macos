@@ -71,7 +71,11 @@ pub(crate) fn import(text: &str, out: &mut Import) {
             // Not a statement we recognise. Report it only if it clearly was configuration;
             // control flow, tables and plugin specs would otherwise drown the report.
             None if statement.contains("vim.") || statement.starts_with("require") => {
-                out.skip(line_no, &statement, "scripting and plugins are not imported");
+                out.skip(
+                    line_no,
+                    &statement,
+                    "scripting and plugins are not imported",
+                );
             }
             None => {}
         }
@@ -91,15 +95,25 @@ fn translate(
     let mut known: Vec<(&String, &Target)> = names.iter().collect();
     known.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
     for (name, target) in known {
-        let Some(rest) = statement.strip_prefix(name.as_str()) else { continue };
+        let Some(rest) = statement.strip_prefix(name.as_str()) else {
+            continue;
+        };
         match target {
             Target::Options | Target::Globals => {
-                let Some(rest) = rest.strip_prefix('.') else { continue };
+                let Some(rest) = rest.strip_prefix('.') else {
+                    continue;
+                };
                 let (field, value) = if let Some((field, value)) = rest.split_once('=') {
-                    (field.trim(), parse_args(value).into_iter().next().unwrap_or(Arg::Other))
+                    (
+                        field.trim(),
+                        parse_args(value).into_iter().next().unwrap_or(Arg::Other),
+                    )
                 } else if let Some((field, call)) = rest.split_once(':') {
                     // vim.opt.clipboard:append("unnamedplus")
-                    let args = call.split_once('(').map(|(_, a)| parse_args(a)).unwrap_or_default();
+                    let args = call
+                        .split_once('(')
+                        .map(|(_, a)| parse_args(a))
+                        .unwrap_or_default();
                     (field.trim(), args.into_iter().next().unwrap_or(Arg::Other))
                 } else {
                     continue;
@@ -177,7 +191,11 @@ fn keymap(args: Vec<Arg>, state: &State, out: &mut Import) -> Result<(), String>
         _ => return Err("the mode is computed".into()),
     };
     // Neovim spells "normal, visual and operator-pending" as the empty string.
-    let modes = if modes.is_empty() { " ".to_string() } else { modes };
+    let modes = if modes.is_empty() {
+        " ".to_string()
+    } else {
+        modes
+    };
     let Some(Arg::Str(lhs)) = args.next() else {
         return Err("the key is computed".into());
     };
@@ -187,7 +205,12 @@ fn keymap(args: Vec<Arg>, state: &State, out: &mut Import) -> Result<(), String>
     vim::map(&modes, &lhs, &rhs, state, out)
 }
 
-fn command(args: Vec<Arg>, line_no: usize, state: &mut State, out: &mut Import) -> Result<(), String> {
+fn command(
+    args: Vec<Arg>,
+    line_no: usize,
+    state: &mut State,
+    out: &mut Import,
+) -> Result<(), String> {
     let Some(Arg::Str(script)) = args.into_iter().next() else {
         return Err("the command is computed".into());
     };

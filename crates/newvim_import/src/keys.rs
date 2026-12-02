@@ -89,7 +89,10 @@ fn emacs_chord(chord: &str) -> Option<String> {
         });
         key = &key[2..];
     }
-    let key = key.strip_prefix('<').and_then(|k| k.strip_suffix('>')).unwrap_or(key);
+    let key = key
+        .strip_prefix('<')
+        .and_then(|k| k.strip_suffix('>'))
+        .unwrap_or(key);
     let key = match key {
         "RET" | "return" => "enter".to_string(),
         "TAB" | "tab" => "tab".to_string(),
@@ -151,7 +154,10 @@ const PLUGIN_COMMANDS: &[(&str, &str)] = &[
     ("Ag", "pane::DeploySearch"),
     ("Telescope commands", "command_palette::Toggle"),
     ("Commands", "command_palette::Toggle"),
-    ("Telescope current_buffer_fuzzy_find", "buffer_search::Deploy"),
+    (
+        "Telescope current_buffer_fuzzy_find",
+        "buffer_search::Deploy",
+    ),
 ];
 
 /// The action for an ex command line such as `w`, `wq`, `Telescope find_files`.
@@ -166,7 +172,9 @@ pub fn ex_action(command: &str) -> Option<Value> {
     EX_COMMANDS
         .iter()
         .find(|(short, rest, _)| {
-            command.strip_prefix(short).is_some_and(|tail| rest.starts_with(tail))
+            command
+                .strip_prefix(short)
+                .is_some_and(|tail| rest.starts_with(tail))
         })
         .map(|(_, _, action)| json!(action))
 }
@@ -251,7 +259,10 @@ const EMACS_COMMANDS: &[(&str, &str)] = &[
 
 /// The action for an Emacs command name.
 pub fn emacs_action(command: &str) -> Option<Value> {
-    EMACS_COMMANDS.iter().find(|(c, _)| *c == command).map(|(_, action)| json!(action))
+    EMACS_COMMANDS
+        .iter()
+        .find(|(c, _)| *c == command)
+        .map(|(_, action)| json!(action))
 }
 
 /// Every action name the tables can produce. Tests check them against the shipped keymaps.

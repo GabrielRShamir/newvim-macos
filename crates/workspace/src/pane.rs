@@ -1108,10 +1108,6 @@ impl Pane {
                 pane.set_preview_item_id(Some(new_item_id), cx);
             }
 
-            if let Some(text) = new_item.telemetry_event_text(cx) {
-                telemetry::event!(text);
-            }
-
             pane.add_item_inner(
                 new_item,
                 true,
@@ -1348,10 +1344,6 @@ impl Pane {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if let Some(text) = item.telemetry_event_text(cx) {
-            telemetry::event!(text);
-        }
-
         self.add_item_inner(
             item,
             activate_pane,
@@ -4137,10 +4129,6 @@ impl Pane {
             .update(cx, |workspace, cx| {
                 let project = workspace.project().read(cx);
 
-                if project.is_via_collab() {
-                    workspace.show_error("Cannot drop files on a remote project", cx);
-                    return (true, false);
-                }
                 if project.is_via_remote_server() {
                     if !project.is_via_wsl(cx) {
                         workspace.show_error(

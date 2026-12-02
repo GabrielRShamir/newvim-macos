@@ -1,19 +1,12 @@
-pub mod auth;
-mod conn;
-mod message_stream;
-mod notification;
-mod peer;
+//! The remote-project message protocol, without a transport.
+//!
+//! NewVim keeps Zed's `proto` messages and the in-process [`AnyProtoClient`] dispatcher
+//! because `project` is written as "local store or remote store" throughout. Zed's
+//! collaboration transport (websocket connection, peer, RSA auth, notifications) is
+//! deleted: the only transport is the optional `remote` crate (see docs/adr/0002).
 
-pub use conn::Connection;
-pub use notification::*;
-pub use peer::*;
 pub use proto;
 pub use proto::{Receipt, TypedEnvelope, error::*};
-mod macros;
 
-#[cfg(feature = "gpui")]
 mod proto_client;
-#[cfg(feature = "gpui")]
 pub use proto_client::*;
-
-pub const PROTOCOL_VERSION: u32 = 68;
