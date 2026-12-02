@@ -251,7 +251,6 @@ which_key = { path = "crates/which_key" }
 theme_selector = { path = "crates/theme_selector" }
 notifications = { path = "crates/notifications" }
 keymap_editor = { path = "crates/keymap_editor" }
-remote_server = { path = "crates/remote_server" }
 
 #
 # External crates

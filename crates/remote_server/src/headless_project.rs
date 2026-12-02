@@ -1,14 +1,9 @@
-use crate::global_skills::GlobalSkills;
 use anyhow::{Context as _, Result, anyhow};
-use client::ProjectId;
-use collections::HashMap;
 use collections::HashSet;
 use gpui::TasksIncluded;
 use language::File;
 use lsp::LanguageServerId;
 
-use extension::ExtensionHostProxy;
-use extension_host::headless_host::HeadlessExtensionStore;
 use fs::Fs;
 use futures::{channel::oneshot, stream::StreamExt as _};
 use gpui::{App, AppContext as _, AsyncApp, Context, Entity, PromptLevel, Task, TaskExt};
@@ -16,12 +11,9 @@ use http_client::HttpClient;
 use language::{Buffer, BufferEvent, LanguageRegistry, proto::serialize_operation};
 use node_runtime::NodeRuntime;
 use project::{
-    AgentRegistryStore, LspStore, LspStoreEvent, ManifestTree, PrettierStore, ProjectEnvironment,
+    LspStore, LspStoreEvent, ManifestTree, PrettierStore, ProjectEnvironment, ProjectId,
     ProjectPath, ToolchainStore, WorktreeId,
-    agent_server_store::AgentServerStore,
     buffer_store::{BufferStore, BufferStoreEvent},
-    context_server_store::ContextServerStore,
-    debugger::{breakpoint_store::BreakpointStore, dap_store::DapStore},
     git_store::GitStore,
     image_store::ImageId,
     lsp_store::log_store::{
@@ -37,7 +29,6 @@ use rpc::{
     AnyProtoClient, TypedEnvelope,
     proto::{self, REMOTE_SERVER_PEER_ID, REMOTE_SERVER_PROJECT_ID},
 };
-use smol::process::Child;
 
 use settings::{Settings as _, SettingsLocation, initial_server_settings_content};
 use std::{
@@ -50,7 +41,6 @@ use std::{
     },
     time::Instant,
 };
-use sysinfo::{ProcessRefreshKind, RefreshKind, System, UpdateKind};
 use terminal::terminal_settings::TerminalSettings;
 use util::{ResultExt, paths::PathStyle, rel_path::RelPath};
 use worktree::Worktree;
@@ -62,22 +52,15 @@ pub struct HeadlessProject {
     pub buffer_store: Entity<BufferStore>,
     pub lsp_store: Entity<LspStore>,
     pub task_store: Entity<TaskStore>,
-    pub dap_store: Entity<DapStore>,
-    pub breakpoint_store: Entity<BreakpointStore>,
-    pub agent_server_store: Entity<AgentServerStore>,
-    pub context_server_store: Entity<ContextServerStore>,
     pub settings_observer: Entity<SettingsObserver>,
     pub next_entry_id: Arc<AtomicUsize>,
     pub languages: Arc<LanguageRegistry>,
-    pub extensions: Entity<HeadlessExtensionStore>,
     pub git_store: Entity<GitStore>,
     pub environment: Entity<ProjectEnvironment>,
     pub profiling_collector: gpui::ProfilingCollector,
     // Used mostly to keep alive the toolchain store for RPC handlers.
     // Local variant is used within LSP store, but that's a separate entity.
     pub _toolchain_store: Entity<ToolchainStore>,
-    pub kernels: HashMap<String, Child>,
-    _global_skills: Entity<GlobalSkills>,
     search_buffer_batches: async_channel::Sender<SearchBufferBatch>,
     _search_buffer_sender: Task<()>,
 }
@@ -88,7 +71,6 @@ pub struct HeadlessAppState {
     pub http_client: Arc<dyn HttpClient>,
     pub node_runtime: NodeRuntime,
     pub languages: Arc<LanguageRegistry>,
-    pub extension_host_proxy: Arc<ExtensionHostProxy>,
     pub startup_time: Instant,
 }
 
@@ -116,13 +98,11 @@ impl HeadlessProject {
             http_client,
             node_runtime,
             languages,
-            extension_host_proxy: proxy,
             startup_time,
         }: HeadlessAppState,
         init_worktree_trust: bool,
         cx: &mut Context<Self>,
     ) -> Self {
-        debug_adapter_extension::init(proxy.clone(), cx);
         languages::init(languages.clone(), fs.clone(), node_runtime.clone(), cx);
 
         let worktree_store = cx.new(|cx| {
@@ -158,30 +138,6 @@ impl HeadlessProject {
             let mut buffer_store = BufferStore::local(worktree_store.clone(), cx);
             buffer_store.shared(REMOTE_SERVER_PROJECT_ID, session.clone(), cx);
             buffer_store
-        });
-
-        let breakpoint_store = cx.new(|_| {
-            let mut breakpoint_store =
-                BreakpointStore::local(worktree_store.clone(), buffer_store.clone());
-            breakpoint_store.shared(REMOTE_SERVER_PROJECT_ID, session.clone());
-
-            breakpoint_store
-        });
-
-        let dap_store = cx.new(|cx| {
-            let mut dap_store = DapStore::new_local(
-                http_client.clone(),
-                node_runtime.clone(),
-                fs.clone(),
-                environment.clone(),
-                toolchain_store.read(cx).as_language_toolchain_store(),
-                worktree_store.clone(),
-                breakpoint_store.clone(),
-                true,
-                cx,
-            );
-            dap_store.shared(REMOTE_SERVER_PROJECT_ID, session.clone(), cx);
-            dap_store
         });
 
         let git_store = cx.new(|cx| {
@@ -251,51 +207,13 @@ impl HeadlessProject {
             lsp_store
         });
 
-        AgentRegistryStore::init_global(cx, fs.clone(), http_client.clone());
-
-        let agent_server_store = cx.new(|cx| {
-            let mut agent_server_store = AgentServerStore::local(
-                node_runtime.clone(),
-                fs.clone(),
-                environment.clone(),
-                http_client.clone(),
-                cx,
-            );
-            agent_server_store.shared(REMOTE_SERVER_PROJECT_ID, session.clone(), cx);
-            agent_server_store
-        });
-
-        let context_server_store = cx.new(|cx| {
-            let mut context_server_store =
-                ContextServerStore::local(worktree_store.clone(), None, true, cx);
-            context_server_store.shared(REMOTE_SERVER_PROJECT_ID, session.clone());
-            context_server_store
-        });
-
         cx.subscribe(&lsp_store, Self::on_lsp_store_event).detach();
-        language_extension::init(
-            language_extension::LspAccess::ViaLspStore(lsp_store.downgrade()),
-            proxy.clone(),
-            languages.clone(),
-        );
-
         cx.subscribe(&buffer_store, |_this, _buffer_store, event, cx| {
             if let BufferStoreEvent::BufferAdded(buffer) = event {
                 cx.subscribe(buffer, Self::on_buffer_event).detach();
             }
         })
         .detach();
-
-        let extensions = HeadlessExtensionStore::new(
-            fs.clone(),
-            http_client.clone(),
-            paths::remote_extensions_dir().to_path_buf(),
-            proxy,
-            node_runtime,
-            cx,
-        );
-
-        let global_skills = cx.new(|cx| GlobalSkills::new(fs.clone(), session.clone(), cx));
 
         // local_machine -> ssh handlers
         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &worktree_store);
@@ -304,18 +222,13 @@ impl HeadlessProject {
         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &lsp_store);
         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &task_store);
         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &toolchain_store);
-        session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &dap_store);
-        session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &breakpoint_store);
         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &settings_observer);
         session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &git_store);
-        session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &agent_server_store);
-        session.subscribe_to_entity(REMOTE_SERVER_PROJECT_ID, &context_server_store);
 
         session.add_request_handler(cx.weak_entity(), Self::handle_list_remote_directory);
         session.add_request_handler(cx.weak_entity(), Self::handle_get_path_metadata);
         session.add_request_handler(cx.weak_entity(), Self::handle_shutdown_remote_server);
         session.add_request_handler(cx.weak_entity(), Self::handle_ping);
-        session.add_request_handler(cx.weak_entity(), Self::handle_get_processes);
         session.add_request_handler(cx.weak_entity(), Self::handle_get_remote_profiling_data);
 
         session.add_entity_request_handler(Self::handle_add_worktree);
@@ -337,30 +250,13 @@ impl HeadlessProject {
         session.add_entity_request_handler(BufferStore::handle_update_buffer);
         session.add_entity_message_handler(BufferStore::handle_close_buffer);
 
-        session.add_request_handler(
-            extensions.downgrade(),
-            HeadlessExtensionStore::handle_sync_extensions,
-        );
-        session.add_request_handler(
-            extensions.downgrade(),
-            HeadlessExtensionStore::handle_install_extension,
-        );
-
-        session.add_request_handler(cx.weak_entity(), Self::handle_spawn_kernel);
-        session.add_request_handler(cx.weak_entity(), Self::handle_kill_kernel);
-
         BufferStore::init(&session);
         WorktreeStore::init(&session);
         SettingsObserver::init(&session);
         LspStore::init(&session);
         TaskStore::init(Some(&session));
         ToolchainStore::init(&session);
-        DapStore::init(&session, cx);
-        // todo(debugger): Re init breakpoint store when we set it up for collab
-        BreakpointStore::init(&session);
         GitStore::init(&session);
-        AgentServerStore::init_headless(&session);
-        ContextServerStore::init_headless(&session);
 
         let (search_buffer_batches, batches) = async_channel::bounded::<SearchBufferBatch>(1);
         let search_buffer_sender = cx.spawn({
@@ -424,18 +320,11 @@ impl HeadlessProject {
             buffer_store,
             lsp_store,
             task_store,
-            dap_store,
-            breakpoint_store,
-            agent_server_store,
-            context_server_store,
             languages,
-            extensions,
             git_store,
             environment,
             profiling_collector: gpui::ProfilingCollector::new(startup_time),
             _toolchain_store: toolchain_store,
-            kernels: Default::default(),
-            _global_skills: global_skills,
             search_buffer_batches,
             _search_buffer_sender: search_buffer_sender,
         }
@@ -618,7 +507,7 @@ impl HeadlessProject {
         message: TypedEnvelope<proto::AddWorktree>,
         mut cx: AsyncApp,
     ) -> Result<proto::AddWorktreeResponse> {
-        use client::ErrorCodeExt;
+        use rpc::ErrorCodeExt;
         let fs = this.read_with(&cx, |this, _| this.fs.clone());
         let path = PathBuf::from(shellexpand::tilde(&message.payload.path).to_string());
 
@@ -1064,140 +953,6 @@ impl HeadlessProject {
         })
     }
 
-    async fn handle_spawn_kernel(
-        this: Entity<Self>,
-        envelope: TypedEnvelope<proto::SpawnKernel>,
-        cx: AsyncApp,
-    ) -> Result<proto::SpawnKernelResponse> {
-        let fs = this.update(&mut cx.clone(), |this, _| this.fs.clone());
-
-        let mut ports = Vec::new();
-        for _ in 0..5 {
-            let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-            let port = listener.local_addr()?.port();
-            ports.push(port);
-        }
-
-        let connection_info = serde_json::json!({
-            "shell_port": ports[0],
-            "iopub_port": ports[1],
-            "stdin_port": ports[2],
-            "control_port": ports[3],
-            "hb_port": ports[4],
-            "ip": "127.0.0.1",
-            "key": uuid::Uuid::new_v4().to_string(),
-            "transport": "tcp",
-            "signature_scheme": "hmac-sha256",
-            "kernel_name": envelope.payload.kernel_name,
-        });
-
-        let connection_file_content = serde_json::to_string_pretty(&connection_info)?;
-        let kernel_id = uuid::Uuid::new_v4().to_string();
-
-        let connection_file_path = std::env::temp_dir().join(format!("kernel-{}.json", kernel_id));
-        fs.save(
-            &connection_file_path,
-            &connection_file_content.as_str().into(),
-            language::LineEnding::Unix,
-        )
-        .await?;
-
-        let working_directory = if envelope.payload.working_directory.is_empty() {
-            std::env::current_dir()
-                .ok()
-                .map(|p| p.to_string_lossy().into_owned())
-        } else {
-            Some(envelope.payload.working_directory)
-        };
-
-        // Spawn kernel (Assuming python for now, or we'd need to parse kernelspec logic here or pass the command)
-
-        // Spawn kernel
-        let spawn_kernel = |binary: &str, args: &[String]| {
-            let mut command = smol::process::Command::new(binary);
-
-            if !args.is_empty() {
-                for arg in args {
-                    if arg == "{connection_file}" {
-                        command.arg(&connection_file_path);
-                    } else {
-                        command.arg(arg);
-                    }
-                }
-            } else {
-                command
-                    .arg("-m")
-                    .arg("ipykernel_launcher")
-                    .arg("-f")
-                    .arg(&connection_file_path);
-            }
-
-            // This ensures subprocesses spawned from the kernel use the correct Python environment
-            let python_bin_dir = std::path::Path::new(binary).parent();
-            if let Some(bin_dir) = python_bin_dir {
-                if let Some(path_var) = std::env::var_os("PATH") {
-                    let mut paths = std::env::split_paths(&path_var).collect::<Vec<_>>();
-                    paths.insert(0, bin_dir.to_path_buf());
-                    if let Ok(new_path) = std::env::join_paths(paths) {
-                        command.env("PATH", new_path);
-                    }
-                }
-
-                if let Some(venv_root) = bin_dir.parent() {
-                    command.env("VIRTUAL_ENV", venv_root.to_string_lossy().to_string());
-                }
-            }
-
-            if let Some(wd) = &working_directory {
-                command.current_dir(wd);
-            }
-            command.spawn()
-        };
-
-        // We need to manage the child process lifecycle
-        let child = if !envelope.payload.command.is_empty() {
-            spawn_kernel(&envelope.payload.command, &envelope.payload.args).context(format!(
-                "failed to spawn kernel process (command: {})",
-                envelope.payload.command
-            ))?
-        } else if let Some(venv_python) = working_directory
-            .as_ref()
-            .and_then(|wd| find_venv_python(wd))
-        {
-            let path_str = venv_python.to_string_lossy().to_string();
-            spawn_kernel(&path_str, &[]).context(format!(
-                "failed to spawn kernel process (venv: {})",
-                path_str
-            ))?
-        } else {
-            spawn_kernel("python3", &[])
-                .or_else(|_| spawn_kernel("python", &[]))
-                .context("failed to spawn kernel process (tried python3 and python)")?
-        };
-
-        this.update(&mut cx.clone(), |this, _cx| {
-            this.kernels.insert(kernel_id.clone(), child);
-        });
-
-        Ok(proto::SpawnKernelResponse {
-            kernel_id,
-            connection_file: connection_file_content,
-        })
-    }
-
-    async fn handle_kill_kernel(
-        this: Entity<Self>,
-        envelope: TypedEnvelope<proto::KillKernel>,
-        mut cx: AsyncApp,
-    ) -> Result<proto::Ack> {
-        let kernel_id = envelope.payload.kernel_id;
-        let child = this.update(&mut cx, |this, _| this.kernels.remove(&kernel_id));
-        if let Some(mut child) = child {
-            child.kill().log_err();
-        }
-        Ok(proto::Ack {})
-    }
-
     async fn handle_find_search_candidates(
         this: Entity<Self>,
         envelope: TypedEnvelope<proto::FindSearchCandidates>,
@@ -1381,41 +1136,6 @@ impl HeadlessProject {
         Ok(proto::Ack {})
     }
 
-    async fn handle_get_processes(
-        _this: Entity<Self>,
-        _envelope: TypedEnvelope<proto::GetProcesses>,
-        _cx: AsyncApp,
-    ) -> Result<proto::GetProcessesResponse> {
-        let mut processes = Vec::new();
-        let refresh_kind = RefreshKind::nothing().with_processes(
-            ProcessRefreshKind::nothing()
-                .without_tasks()
-                .with_cmd(UpdateKind::Always),
-        );
-
-        for process in System::new_with_specifics(refresh_kind)
-            .processes()
-            .values()
-        {
-            let name = process.name().to_string_lossy().into_owned();
-            let command = process
-                .cmd()
-                .iter()
-                .map(|s| s.to_string_lossy().into_owned())
-                .collect::<Vec<_>>();
-
-            processes.push(proto::ProcessInfo {
-                pid: process.pid().as_u32(),
-                name,
-                command,
-            });
-        }
-
-        processes.sort_by_key(|p| p.name.clone());
-
-        Ok(proto::GetProcessesResponse { processes })
-    }
-
     async fn handle_get_remote_profiling_data(
         this: Entity<Self>,
         envelope: TypedEnvelope<proto::GetRemoteProfilingData>,
@@ -1519,24 +1239,4 @@ fn prompt_to_proto(
             proto::language_server_prompt_request::Critical {},
         ),
     }
-}
-
-fn find_venv_python(working_directory: &str) -> Option<std::path::PathBuf> {
-    let wd = std::path::Path::new(working_directory);
-    for dir_name in &[".venv", "venv", ".env", "env"] {
-        let venv_dir = wd.join(dir_name);
-        let has_pyvenv_cfg = venv_dir.join("pyvenv.cfg").is_file();
-        let has_activate = venv_dir.join("bin").join("activate").is_file();
-        if has_pyvenv_cfg || has_activate {
-            let python = venv_dir.join("bin").join("python");
-            if python.is_file() {
-                return Some(python);
-            }
-            let python3 = venv_dir.join("bin").join("python3");
-            if python3.is_file() {
-                return Some(python3);
-            }
-        }
-    }
-    None
 }

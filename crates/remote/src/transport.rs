@@ -268,22 +268,21 @@ async fn build_remote_server_from_source(
     use std::env::VarError;
     use util::command::{Command, Stdio, new_command};
 
-    if let Ok(path) = std::env::var("ZED_COPY_REMOTE_SERVER") {
+    if let Ok(path) = std::env::var("NEWVIM_COPY_REMOTE_SERVER") {
         let path = std::path::PathBuf::from(path);
         if path.exists() {
             return Ok(Some(path));
         } else {
             log::warn!(
-                "ZED_COPY_REMOTE_SERVER path does not exist, falling back to ZED_BUILD_REMOTE_SERVER: {}",
+                "NEWVIM_COPY_REMOTE_SERVER path does not exist, checking NEWVIM_BUILD_REMOTE_SERVER: {}",
                 path.display()
             );
         }
     }
 
-    // By default, we make building remote server from source opt-out and we do not force artifact compression
-    // for quicker builds.
-    let build_remote_server =
-        std::env::var("ZED_BUILD_REMOTE_SERVER").unwrap_or("nocompress".into());
+    let Ok(build_remote_server) = std::env::var("NEWVIM_BUILD_REMOTE_SERVER") else {
+        return Ok(None);
+    };
 
     if let "never" = &*build_remote_server {
         return Ok(None);
@@ -291,7 +290,9 @@ async fn build_remote_server_from_source(
         if binary_exists_on_server {
             return Ok(None);
         }
-        log::warn!("ZED_BUILD_REMOTE_SERVER is disabled, but no server binary exists on the server")
+        log::warn!(
+            "NEWVIM_BUILD_REMOTE_SERVER is disabled, but no server binary exists on the server"
+        )
     }
 
     async fn run_cmd(command: &mut Command) -> Result<()> {
@@ -323,7 +324,7 @@ async fn build_remote_server_from_source(
             new_command(rustup)
                 .current_dir(
                     util::dev_repo_root()
-                        .context("locating the zed checkout to add the rustup target")?,
+                        .context("locating the NewVim checkout to add the rustup target")?,
                 )
                 .args(["target", "add"])
                 .arg(&triple),
@@ -374,7 +375,7 @@ async fn build_remote_server_from_source(
     if platform.os == RemoteOs::Linux && use_musl {
         rust_flags.push_str(" -C target-feature=+crt-static");
 
-        if let Ok(path) = std::env::var("ZED_ZSTD_MUSL_LIB") {
+        if let Ok(path) = std::env::var("NEWVIM_ZSTD_MUSL_LIB") {
             rust_flags.push_str(&format!(" -C link-arg=-L{path}"));
         }
     }
@@ -441,8 +442,9 @@ async fn build_remote_server_from_source(
             run_cmd(
                 new_command("rustup")
                     .current_dir(
-                        util::dev_repo_root()
-                            .context("locating the zed checkout to add the llvm-tools component")?,
+                        util::dev_repo_root().context(
+                            "locating the NewVim checkout to add the llvm-tools component",
+                        )?,
                     )
                     .args(["component", "add", "llvm-tools"]),
             )
@@ -461,7 +463,7 @@ async fn build_remote_server_from_source(
         new_command("cargo")
             .current_dir(
                 util::dev_repo_root()
-                    .context("locating the zed checkout to build remote_server from source")?,
+                    .context("locating the NewVim checkout to build remote_server from source")?,
             )
             .args(remote_build_mode.build_command())
             .args([
@@ -479,12 +481,12 @@ async fn build_remote_server_from_source(
     .await?;
 
     let bin_path = util::dev_repo_root()
-        .context("locating the zed checkout that built remote_server from source")?
+        .context("locating the NewVim checkout that built remote_server from source")?
         .join("target")
         .join("remote_server")
         .join(&triple)
         .join("debug")
-        .join("remote-server")
+        .join(crate::SERVER_BINARY_NAME)
         .with_extension(if platform.os.is_windows() { "exe" } else { "" });
 
     let path = if !build_remote_server.contains("nocompress") {

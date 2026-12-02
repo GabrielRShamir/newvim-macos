@@ -1022,12 +1022,10 @@ impl SshRemoteConnection {
         version: Version,
         cx: &mut AsyncApp,
     ) -> Result<Arc<RelPath>> {
-        let version_str = match release_channel {
-            ReleaseChannel::Dev => "build".to_string(),
-            _ => version.to_string(),
-        };
+        let version_str = crate::server_version(release_channel, &version);
         let binary_name = format!(
-            "zed-remote-server-{}-{}{}",
+            "{}-{}-{}{}",
+            crate::SERVER_BINARY_NAME,
             release_channel.dev_name(),
             version_str,
             if self.ssh_platform.os.is_windows() {
@@ -1045,10 +1043,10 @@ impl SshRemoteConnection {
                 self.ssh_shell_kind,
                 &dst_path.display(self.path_style()),
                 &["version"],
-                true,
+                false,
             )
             .await
-            .is_ok();
+            .is_ok_and(|reported| reported.trim() == version_str);
 
         #[cfg(any(debug_assertions, feature = "build-remote-server-binary"))]
         if let Some(remote_server_path) = super::build_remote_server_from_source(
@@ -1078,16 +1076,7 @@ impl SshRemoteConnection {
             return Ok(dst_path.into());
         }
 
-        let wanted_version = cx.update(|cx| match release_channel {
-            ReleaseChannel::Nightly => Ok(None),
-            ReleaseChannel::Dev => {
-                anyhow::bail!(
-                    "ZED_BUILD_REMOTE_SERVER is not set and no remote server exists at ({:?})",
-                    dst_path
-                )
-            }
-            _ => Ok(Some(AppVersion::global(cx))),
-        })?;
+        let wanted_version = Some(version);
 
         let tmp_path_compressed = remote_server_dir_relative().join(
             RelPath::from_unix_str(&format!(
@@ -2345,7 +2334,7 @@ mod tests {
                     port: Some(2222),
                     ..SshConnectionOptions::default()
                 },
-                socket_path: PathBuf::from("/tmp/zed-test.sock"),
+                socket_path: PathBuf::from("/tmp/newvim-test.sock"),
                 envs: HashMap::from_iter([(
                     String::from("SSH_ASKPASS_REQUIRE"),
                     String::from("force"),
@@ -2462,7 +2451,7 @@ mod tests {
                     "-o",
                     "ControlMaster=no",
                     "-o",
-                    "ControlPath=/tmp/zed-test.sock",
+                    "ControlPath=/tmp/newvim-test.sock",
                     "-o",
                     "LogLevel=ERROR",
                     "-T",
@@ -2551,7 +2540,7 @@ mod tests {
         {
             let socket = smol::block_on(SshSocket::new(
                 SshConnectionOptions::default(),
-                PathBuf::from("/tmp/zed-test.sock"),
+                PathBuf::from("/tmp/newvim-test.sock"),
             ))?;
             let command = socket.environment_posix_command();
             let remote_command = command
@@ -2624,7 +2613,7 @@ mod tests {
     fn environment_posix_probe_retries_when_stdin_is_consumed() -> Result<()> {
         let socket = smol::block_on(SshSocket::new(
             SshConnectionOptions::default(),
-            PathBuf::from("/tmp/zed-test.sock"),
+            PathBuf::from("/tmp/newvim-test.sock"),
         ))?;
         let script = RemoteEnvironment::posix_script();
         let stdin_command = stdin_consuming_remote_shell(&socket.environment_posix_command())?;
@@ -3093,10 +3082,10 @@ mod tests {
     fn test_sftp_put_command_quotes_paths() {
         assert_eq!(
             sftp_put_command(
-                "/tmp/Zed Repro/remote_server",
-                ".zed_server/downloaded server",
+                "/tmp/NewVim Repro/remote_server",
+                ".newvim_server/downloaded server",
             ),
-            "put \"/tmp/Zed Repro/remote_server\" \".zed_server/downloaded server\"\n"
+            "put \"/tmp/NewVim Repro/remote_server\" \".newvim_server/downloaded server\"\n"
         );
     }
 
@@ -3105,9 +3094,9 @@ mod tests {
         assert_eq!(
             sftp_put_command(
                 r#"/tmp/Zed "Nightly"/remote_server"#,
-                ".zed_server/remote_server",
+                ".newvim_server/remote_server",
             ),
-            "put \"/tmp/Zed \\\"Nightly\\\"/remote_server\" \".zed_server/remote_server\"\n"
+            "put \"/tmp/Zed \\\"Nightly\\\"/remote_server\" \".newvim_server/remote_server\"\n"
         );
     }
 
@@ -3123,10 +3112,10 @@ mod tests {
     fn test_sftp_put_command_doubles_source_backslashes_for_posix_glob() {
         assert_eq!(
             sftp_put_command(
-                r"/tmp/zed\server/remote_server",
-                ".zed_server/remote_server",
+                r"/tmp/newvim\server/remote_server",
+                ".newvim_server/remote_server",
             ),
-            "put \"/tmp/zed\\\\server/remote_server\" \".zed_server/remote_server\"\n"
+            "put \"/tmp/newvim\\\\server/remote_server\" \".newvim_server/remote_server\"\n"
         );
     }
 
@@ -3134,10 +3123,10 @@ mod tests {
     fn test_sftp_put_command_doubles_windows_source_backslashes_on_all_platforms() {
         assert_eq!(
             sftp_put_command(
-                r"C:\Users\Smit\Zed Repro\remote_server",
-                ".zed_server/remote_server",
+                r"C:\Users\Smit\NewVim Repro\remote_server",
+                ".newvim_server/remote_server",
             ),
-            "put \"C:\\\\Users\\\\Smit\\\\Zed Repro\\\\remote_server\" \".zed_server/remote_server\"\n"
+            "put \"C:\\\\Users\\\\Smit\\\\NewVim Repro\\\\remote_server\" \".newvim_server/remote_server\"\n"
         );
     }
 

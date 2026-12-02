@@ -2,100 +2,20 @@
 
 use anyhow::{Context as _, Result};
 use collections::HashMap;
-use futures::{AsyncReadExt as _, AsyncWriteExt as _, future};
+use futures::{AsyncReadExt as _, AsyncWriteExt as _};
 use remote::command::{
     RemoteCommand, home_relative_path, home_stdio_launcher_command, stdio_launcher_command,
 };
-use smol::net::TcpListener;
 use smol::process::{Command, Stdio};
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
-use std::sync::Arc;
-use std::time::Duration;
 use util::shell::{Shell, ShellKind};
 use util::shell_builder::ShellBuilder;
 
 #[test]
-fn tcp_command_keeps_adapter_logs_out_of_dap() -> Result<()> {
-    let executor = gpui::BackgroundExecutor::new(Arc::new(gpui::ThreadedDispatcher::new()));
-    smol::block_on(smol::future::race(
-        async {
-            let listener = TcpListener::bind("127.0.0.1:0").await?;
-            let address = listener.local_addr()?;
-            let directory = tempfile::tempdir()?;
-            let marker = directory.path().join("adapter-logged");
-            let mut child = Command::new(env!("CARGO_BIN_EXE_remote-server"))
-                .args(["tcp", &address.to_string(), "5000", "--", "/bin/sh", "-c"])
-                .arg(r#"printf 'adapter log'; : > "$1"; exec sleep 30"#)
-                .arg("adapter")
-                .arg(&marker)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .kill_on_drop(true)
-                .spawn()?;
-            let mut stdin = child.stdin.take().context("Missing proxy stdin")?;
-            let request = b"Content-Length: 2\r\n\r\n{}";
-            let response = b"Content-Length: 16\r\n\r\n{\"success\":true}";
-            let server = async {
-                let (mut stream, _) = listener.accept().await?;
-                while !marker.exists() {
-                    executor.timer(Duration::from_millis(10)).await;
-                }
-                let mut received = vec![0; request.len()];
-                stream.read_exact(&mut received).await?;
-                assert_eq!(received, request);
-                stream.write_all(response).await?;
-                anyhow::Ok(())
-            };
-
-            stdin.write_all(request).await?;
-            let (_, output) = future::try_join(server, async { Ok(child.output().await?) }).await?;
-            assert!(output.status.success(), "{:?}", output.stderr);
-            assert_eq!(output.stdout, response);
-            let stderr = String::from_utf8(output.stderr)?;
-            assert!(stderr.lines().any(|line| line == "adapter log"));
-            assert!(stderr.lines().any(|line| {
-                line.strip_prefix(proto::DAP_TCP_PROXY_STARTUP_PREFIX) == Some("null")
-            }));
-            drop(stdin);
-            Ok(())
-        },
-        async {
-            executor.timer(Duration::from_secs(10)).await;
-            anyhow::bail!("TCP helper did not finish")
-        },
-    ))
-}
-
-#[test]
-fn tcp_command_reports_adapter_spawn_failure() -> Result<()> {
-    smol::block_on(async {
-        let directory = tempfile::tempdir()?;
-        let missing_adapter = directory.path().join("missing-adapter");
-        let output = Command::new(env!("CARGO_BIN_EXE_remote-server"))
-            .args(["tcp", "127.0.0.1:0", "5000", "--"])
-            .arg(missing_adapter)
-            .output()
-            .await?;
-        assert!(!output.status.success());
-        assert!(output.stdout.is_empty());
-        let stderr = String::from_utf8(output.stderr)?;
-        let status = stderr
-            .lines()
-            .find_map(|line| line.strip_prefix(proto::DAP_TCP_PROXY_STARTUP_PREFIX))
-            .context("Missing TCP proxy startup status")?;
-        let reason: String = serde_json::from_str(status)?;
-        assert!(reason.contains("failed to spawn command"), "{reason}");
-        assert!(reason.contains("missing-adapter"), "{reason}");
-        Ok(())
-    })
-}
-
-#[test]
-fn test_remote_command_preserves_agent_stdin() -> Result<()> {
+fn test_remote_command_preserves_child_stdin() -> Result<()> {
     smol::block_on(async {
         let descriptor = RemoteCommand {
             program: String::from("/bin/cat"),
@@ -256,8 +176,10 @@ fn test_remote_command_inherits_shell_environment() -> Result<()> {
                 env,
                 working_dir: None,
             };
-            let exec =
-                stdio_launcher_command(ShellKind::Posix, env!("CARGO_BIN_EXE_remote-server"))?;
+            let exec = stdio_launcher_command(
+                ShellKind::Posix,
+                env!("CARGO_BIN_EXE_newvim-remote-server"),
+            )?;
             let mut child = shell_launcher(home.path(), &exec).spawn()?;
             child
                 .stdin
@@ -595,11 +517,11 @@ fn test_remote_command_launcher_expands_home_in_shell() -> Result<()> {
         };
         let exec = format!(
             "cd && {}",
-            home_stdio_launcher_command(ShellKind::Posix, None, ".local/share/zed/remote server")?
+            home_stdio_launcher_command(ShellKind::Posix, None, ".newvim_server/remote server")?
         );
         assert_eq!(
             exec,
-            "cd && exec \"$HOME\"/'.local/share/zed/remote server' exec"
+            "cd && exec \"$HOME\"/'.newvim_server/remote server' exec"
         );
         let mut child = shell_launcher(home.path(), &exec).spawn()?;
         child
@@ -633,9 +555,9 @@ fn test_remote_command_launcher_quoting_in_tcsh() -> Result<()> {
             program: String::from("/bin/sh"),
             args: vec![
                 String::from("-c"),
-                String::from("printf '%s\\n%s\\n' \"$AGENT_TOKEN\" \"$(pwd -P)\""),
+                String::from("printf '%s\\n%s\\n' \"$COMMAND_TOKEN\" \"$(pwd -P)\""),
             ],
-            env: HashMap::from_iter([(String::from("AGENT_TOKEN"), String::from("secret!"))]),
+            env: HashMap::from_iter([(String::from("COMMAND_TOKEN"), String::from("secret!"))]),
             working_dir: None,
         };
         let expected = format!("secret!\n{}\n", project.canonicalize()?.display());
@@ -707,9 +629,9 @@ fn test_remote_command_launcher_expands_home_in_nushell() -> Result<()> {
             program: String::from("/bin/sh"),
             args: vec![
                 String::from("-c"),
-                String::from("printf '%s\\n%s\\n' \"$AGENT_TOKEN\" \"$(pwd -P)\""),
+                String::from("printf '%s\\n%s\\n' \"$COMMAND_TOKEN\" \"$(pwd -P)\""),
             ],
-            env: HashMap::from_iter([(String::from("AGENT_TOKEN"), String::from("secret!"))]),
+            env: HashMap::from_iter([(String::from("COMMAND_TOKEN"), String::from("secret!"))]),
             working_dir: None,
         };
         let expected = format!("secret!\n{}\n", project.canonicalize()?.display());
@@ -732,7 +654,7 @@ fn test_remote_command_launcher_expands_home_in_nushell() -> Result<()> {
                 home_stdio_launcher_command(
                     ShellKind::Nushell,
                     home_dir.as_deref(),
-                    ".local/share/zed/remote server"
+                    ".newvim_server/remote server"
                 )?
             );
             let mut child = Command::new(nu)
@@ -777,9 +699,9 @@ fn test_remote_command_launcher_survives_local_nushell() -> Result<()> {
             program: String::from("/bin/sh"),
             args: vec![
                 String::from("-c"),
-                String::from("printf '%s\\n%s\\n' \"$AGENT_TOKEN\" \"$(pwd -P)\""),
+                String::from("printf '%s\\n%s\\n' \"$COMMAND_TOKEN\" \"$(pwd -P)\""),
             ],
-            env: HashMap::from_iter([(String::from("AGENT_TOKEN"), String::from("secret"))]),
+            env: HashMap::from_iter([(String::from("COMMAND_TOKEN"), String::from("secret"))]),
             working_dir: None,
         };
         let expected = format!("secret\n{}\n", project.canonicalize()?.display());
@@ -790,7 +712,7 @@ fn test_remote_command_launcher_survives_local_nushell() -> Result<()> {
                 home_stdio_launcher_command(
                     ShellKind::Posix,
                     home_dir.as_deref(),
-                    ".local/share/zed/remote server"
+                    ".newvim_server/remote server"
                 )?
             );
             let remote_shell = [String::from("-c"), exec.clone()];
@@ -824,7 +746,7 @@ fn test_remote_command_launcher_survives_local_nushell() -> Result<()> {
 }
 
 fn launcher() -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_remote-server"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_newvim-remote-server"));
     command
         .arg("exec")
         .stdin(Stdio::piped())
@@ -834,10 +756,10 @@ fn launcher() -> Command {
 }
 
 fn install_helper(home: &std::path::Path) -> Result<String> {
-    let helper_directory = home.join(".local/share/zed");
+    let helper_directory = home.join(".newvim_server");
     std::fs::create_dir_all(&helper_directory)?;
     let helper = helper_directory.join("remote server");
-    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_remote-server"), &helper)?;
+    std::os::unix::fs::symlink(env!("CARGO_BIN_EXE_newvim-remote-server"), &helper)?;
     Ok(helper.display().to_string())
 }
 

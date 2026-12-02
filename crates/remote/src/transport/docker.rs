@@ -3,7 +3,7 @@ use anyhow::Result;
 use anyhow::anyhow;
 use async_trait::async_trait;
 use collections::HashMap;
-use release_channel::{AppCommitSha, AppVersion, ReleaseChannel};
+use release_channel::{AppVersion, ReleaseChannel};
 use semver::Version as SemanticVersion;
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -95,13 +95,8 @@ impl DockerExecConnection {
             path_style: None,
             shell: "sh".to_owned(),
         };
-        let (release_channel, version, commit) = cx.update(|cx| {
-            (
-                ReleaseChannel::global(cx),
-                AppVersion::global(cx),
-                AppCommitSha::try_global(cx),
-            )
-        });
+        let (release_channel, version) =
+            cx.update(|cx| (ReleaseChannel::global(cx), AppVersion::global(cx)));
         let remote_platform = this.check_remote_platform().await?;
 
         this.path_style = match remote_platform.os {
@@ -126,7 +121,6 @@ impl DockerExecConnection {
                 release_channel,
                 version,
                 &this.remote_dir_for_server,
-                commit,
                 cx,
             )
             .await?,
@@ -222,23 +216,16 @@ impl DockerExecConnection {
         release_channel: ReleaseChannel,
         version: SemanticVersion,
         remote_dir_for_server: &str,
-        commit: Option<AppCommitSha>,
         cx: &mut AsyncApp,
     ) -> Result<Arc<RelPath>> {
         let remote_platform = self
             .remote_platform
             .context("No remote platform defined; cannot proceed.")?;
 
-        let version_str = match release_channel {
-            ReleaseChannel::Nightly => {
-                let commit = commit.map(|s| s.full()).unwrap_or_default();
-                format!("{}-{}", version, commit)
-            }
-            ReleaseChannel::Dev => "build".to_string(),
-            _ => version.to_string(),
-        };
+        let version_str = crate::server_version(release_channel, &version);
         let binary_name = format!(
-            "zed-remote-server-{}-{}",
+            "{}-{}-{}",
+            crate::SERVER_BINARY_NAME,
             release_channel.dev_name(),
             version_str
         );
@@ -253,7 +240,7 @@ impl DockerExecConnection {
                 &["version"],
             )
             .await
-            .is_ok();
+            .is_ok_and(|reported| reported.trim() == version_str);
         #[cfg(any(debug_assertions, feature = "build-remote-server-binary"))]
         if let Some(remote_server_path) = super::build_remote_server_from_source(
             &remote_platform,
@@ -288,16 +275,7 @@ impl DockerExecConnection {
             return Ok(dst_path.into());
         }
 
-        let wanted_version = cx.update(|cx| match release_channel {
-            ReleaseChannel::Nightly => Ok(None),
-            ReleaseChannel::Dev => {
-                anyhow::bail!(
-                    "ZED_BUILD_REMOTE_SERVER is not set and no remote server exists at ({:?})",
-                    dst_path
-                )
-            }
-            _ => Ok(Some(AppVersion::global(cx))),
-        })?;
+        let wanted_version = Some(version);
 
         let tmp_path_gz = paths::remote_server_dir_relative().join(
             RelPath::from_unix_str(&format!(
@@ -1158,13 +1136,13 @@ mod tests {
                 connection.docker_cli(),
                 "exec",
                 &args,
-                "sh: 1: /usr/local/cargo/bin/zed-remote-server: not found\nGH_TOKEN=ghp_supersecret run",
+                "sh: 1: /usr/local/cargo/bin/newvim-remote-server: not found\nGH_TOKEN=ghp_supersecret run",
             ),
             concat!(
                 "failed to run command \"docker\" \"exec\" \"-u\" \"user\"",
                 " \"-e\" \"API_KEY=<redacted>\" \"-e\" \"COMMAND_SECRET=<redacted>\"",
                 " \"container_id\" \"sh\" \"-c\" \"echo hi\"",
-                ": sh: 1: /usr/local/cargo/bin/zed-remote-server: not found\nGH_TOKEN=\"[REDACTED]\" run"
+                ": sh: 1: /usr/local/cargo/bin/newvim-remote-server: not found\nGH_TOKEN=\"[REDACTED]\" run"
             )
         );
     }
@@ -1361,7 +1339,7 @@ mod tests {
         std::fs::write(&large_server, vec![0; 1 << 22])?;
         let remote_home = directory.path().join("remote home");
         let remote_server = remote_home
-            .join(".zed_server")
+            .join(".newvim_server")
             .join("server.gz")
             .to_string_lossy()
             .into_owned();

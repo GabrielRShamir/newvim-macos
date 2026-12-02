@@ -1229,6 +1229,7 @@ dependencies = [
  "anstyle",
  "clap_lex",
  "strsim",
+ "terminal_size",
 ]
 
 [[package]]
@@ -8334,6 +8335,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "remote_server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "askpass",
+ "async-channel",
+ "clap",
+ "collections",
+ "editor",
+ "env_logger 0.11.8",
+ "fs",
+ "futures 0.3.34",
+ "git",
+ "git_hosting_providers",
+ "gpui",
+ "gpui_platform",
+ "http_client",
+ "image",
+ "json_schema_store",
+ "language",
+ "languages",
+ "libc",
+ "log",
+ "lsp",
+ "net",
+ "node_runtime",
+ "paths",
+ "project",
+ "rayon",
+ "release_channel",
+ "remote",
+ "rpc",
+ "semver",
+ "serde_json",
+ "settings",
+ "shellexpand",
+ "smol",
+ "sysinfo 0.39.6",
+ "task",
+ "tempfile",
+ "terminal",
+ "theme",
+ "theme_settings",
+ "thiserror 2.0.21",
+ "toml_edit 0.22.27",
+ "unindent",
+ "util",
+ "workspace",
+ "worktree",
+ "zlog",
+]
+
+[[package]]
 name = "renderdoc-sys"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9722,6 +9776,16 @@ dependencies = [
  "util_macros",
  "vte",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "terminal_size"
+version = "0.4.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
+dependencies = [
+ "rustix",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
