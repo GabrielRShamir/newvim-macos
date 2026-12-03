@@ -62,7 +62,7 @@ already ancestors.
 | #4 | Terminal panel and terminal tabs | The shell opens in the project directory. Use View > Terminal or Ctrl+backtick. |
 | #5 | Image tabs, Markdown preview, and PDF handoff | Use View > Markdown Preview. Local PDFs open in the system reader from the file tab. |
 | #6 | Project title, file outline, project symbols, tab switcher, diagnostics and Git reports | Symbols and diagnostics use available language servers. Git status and diff are read-only snapshots. |
-| #7 | NewVim names in menus, settings, key binding labels and the palette | Existing stored identifiers still load. NewVim writes the original default keymap identifier for older builds. |
+| #7 | NewVim names, links, actions (`newvim::`), project folder (`.newvim`), terminal (`TERM_PROGRAM=newvim`) and task variables (`NEWVIM_*`) | Saved `zed::` bindings, `"Zed"` base keymap, `ZED_*` task variables and `ZED_TERM` still work. `.zed` project folders are no longer read. Settings copy the setting path; no `newvim://` handler yet. |
 | #8 | Settings opens on Essentials | Full settings remain searchable. |
 | #9 | Installed extensions and native folder install | The catalog is local. Extensions contain data, and WASM grammars still require the opt-in feature. |
 | #10 | Visible Arcade Vim mode pills | One Light remains the light theme. Animated splits and further native tab styling are open. |
