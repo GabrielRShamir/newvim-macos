@@ -570,7 +570,6 @@ serde_json_lenient = { version = "0.2", features = [
     "raw_value",
 ] }
 serde_path_to_error = "0.1.17"
-serde_urlencoded = "0.7"
 sha2 = "0.10"
 shellexpand = "3.1"
 shlex = "2.0"

@@ -43,7 +43,7 @@ use crate::{
 
 use settings_json::{infer_json_indent_size, update_value_in_json_text};
 
-pub const LSP_SETTINGS_SCHEMA_URL_PREFIX: &str = "zed://schemas/settings/lsp/";
+pub const SCHEMA_URI_PREFIX: &str = "newvim://schemas/";
 
 // GPUI resolves these aliases, but they are not part of the platform font inventory.
 const VIRTUAL_FONT_NAMES: [&str; 5] = [
@@ -1269,13 +1269,13 @@ impl SettingsStore {
                             properties_object.insert(
                             "initialization_options".to_string(),
                             serde_json::json!({
-                                "$ref": format!("{LSP_SETTINGS_SCHEMA_URL_PREFIX}{adapter_name}/initialization_options")
+                                "$ref": format!("{SCHEMA_URI_PREFIX}settings/lsp/{adapter_name}/initialization_options")
                             }),
                         );
                             properties_object.insert(
                             "settings".to_string(),
                             serde_json::json!({
-                                "$ref": format!("{LSP_SETTINGS_SCHEMA_URL_PREFIX}{adapter_name}/settings")
+                                "$ref": format!("{SCHEMA_URI_PREFIX}settings/lsp/{adapter_name}/settings")
                             }),
                         );
                         }
@@ -3247,7 +3247,7 @@ mod tests {
 
         assert_eq!(
             init_options_ref,
-            "zed://schemas/settings/lsp/rust-analyzer/initialization_options"
+            "newvim://schemas/settings/lsp/rust-analyzer/initialization_options"
         );
 
         let settings_ref = properties
@@ -3260,7 +3260,7 @@ mod tests {
 
         assert_eq!(
             settings_ref,
-            "zed://schemas/settings/lsp/rust-analyzer/settings"
+            "newvim://schemas/settings/lsp/rust-analyzer/settings"
         );
     }
 
@@ -3302,7 +3302,7 @@ mod tests {
 
         assert_eq!(
             init_options_ref,
-            "zed://schemas/settings/lsp/rust-analyzer/initialization_options"
+            "newvim://schemas/settings/lsp/rust-analyzer/initialization_options"
         );
 
         let settings_ref = properties
@@ -3315,7 +3315,7 @@ mod tests {
 
         assert_eq!(
             settings_ref,
-            "zed://schemas/settings/lsp/rust-analyzer/settings"
+            "newvim://schemas/settings/lsp/rust-analyzer/settings"
         );
     }
 

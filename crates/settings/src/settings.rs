@@ -43,9 +43,9 @@ pub use keymap_file::{
 pub use settings_file::*;
 pub use settings_json::*;
 pub use settings_store::{
-    DefaultSemanticTokenRules, InvalidSettingsError, LSP_SETTINGS_SCHEMA_URL_PREFIX,
-    LocalSettingsKind, LocalSettingsPath, MigrationStatus, Settings, SettingsFile,
-    SettingsJsonSchemaParams, SettingsLocation, SettingsParseResult, SettingsStore,
+    DefaultSemanticTokenRules, InvalidSettingsError, LocalSettingsKind, LocalSettingsPath,
+    MigrationStatus, SCHEMA_URI_PREFIX, Settings, SettingsFile, SettingsJsonSchemaParams,
+    SettingsLocation, SettingsParseResult, SettingsStore,
 };
 
 pub use vscode_import::{VsCodeSettings, VsCodeSettingsSource};

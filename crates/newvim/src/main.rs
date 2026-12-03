@@ -150,6 +150,7 @@ fn main() {
         AppState::set_global(app_state.clone(), cx);
 
         project::Project::init(cx);
+        json_schema_store::init(cx);
         theme_settings::init(theme::LoadThemes::All(Box::new(assets::Assets)), cx);
         // Syntax colors come from the theme; hand it to the languages now and on change.
         app_state
