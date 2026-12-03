@@ -16,6 +16,9 @@ actions!(
         Minimize,
         /// Zooms the active window.
         Zoom,
+        /// Enters or leaves full screen; `fullscreen_mode` picks the macOS style.
+        #[action(deprecated_aliases = ["zed::ToggleFullScreen"])]
+        ToggleFullScreen,
     ]
 );
 
@@ -48,6 +51,27 @@ pub fn init(version: &'static str, cx: &mut App) {
     cx.on_action(|_: &Zoom, cx| {
         if let Some(window) = cx.active_window() {
             window.update(cx, |_, window, _| window.zoom_window()).ok();
+        }
+    });
+    cx.on_action(|_: &ToggleFullScreen, cx| {
+        if let Some(window) = cx.active_window() {
+            window
+                .update(cx, |_, window, cx| {
+                    let simple = cfg!(target_os = "macos")
+                        && (window.is_simple_fullscreen()
+                            || (!window.is_fullscreen()
+                                && <workspace::WorkspaceSettings as settings::Settings>::get_global(
+                                    cx,
+                                )
+                                .fullscreen_mode
+                                    == settings::FullscreenMode::Simple));
+                    if simple {
+                        window.toggle_simple_fullscreen();
+                    } else {
+                        window.toggle_fullscreen();
+                    }
+                })
+                .ok();
         }
     });
     cx.on_action(move |_: &zed_actions::About, cx| {
@@ -198,4 +222,16 @@ fn menus() -> Vec<Menu> {
             MenuItem::action("Show Default Key Bindings", zed_actions::OpenDefaultKeymap),
         ]),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    #[gpui::test]
+    fn full_screen_action_resolves_under_both_names(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            for name in ["newvim::ToggleFullScreen", "zed::ToggleFullScreen"] {
+                assert!(cx.build_action(name, None).is_ok(), "{name} is not an action");
+            }
+        });
+    }
 }
