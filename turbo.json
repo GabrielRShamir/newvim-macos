@@ -116,6 +116,8 @@
         "$TURBO_ROOT$/.config/nextest.toml"
       ],
       "env": [
+        "PROCESSOR_ARCHITECTURE",
+        "PROCESSOR_ARCHITEW6432",
         "ZED_RELEASE_CHANNEL",
         "DEVELOPER_DIR",
         "SDKROOT",

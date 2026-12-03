@@ -13,8 +13,8 @@ fn relative(extension: &Extension, paths: &[PathBuf]) -> Vec<String> {
         .map(|path| {
             path.strip_prefix(&extension.dir)
                 .unwrap()
-                .display()
-                .to_string()
+                .to_string_lossy()
+                .replace(std::path::MAIN_SEPARATOR, "/")
         })
         .collect()
 }
