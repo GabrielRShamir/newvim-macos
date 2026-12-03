@@ -91,8 +91,10 @@ impl<T: InventoryContents> InventoryFor<T> {
         let worktree_dirs = self.worktree.get(&worktree);
         let has_zed_dir = worktree_dirs
             .map(|dirs| {
-                dirs.keys()
-                    .any(|dir| dir.file_name().is_some_and(|name| name == ".zed"))
+                dirs.keys().any(|dir| {
+                    dir.file_name()
+                        .is_some_and(|name| name == paths::local_settings_folder_name())
+                })
             })
             .unwrap_or(false);
 
@@ -149,7 +151,7 @@ impl<T> Default for InventoryFor<T> {
 pub enum TaskSourceKind {
     /// bash-like commands spawned by users, not associated with any path
     UserInput,
-    /// Tasks from the worktree's .zed/task.json
+    /// Tasks from the worktree's .newvim/tasks.json
     Worktree {
         id: WorktreeId,
         directory_in_worktree: Arc<RelPath>,
@@ -515,8 +517,10 @@ impl Inventory {
             .worktree
             .iter()
             .filter(|(_, dirs)| {
-                dirs.keys()
-                    .any(|dir| dir.file_name().is_some_and(|name| name == ".zed"))
+                dirs.keys().any(|dir| {
+                    dir.file_name()
+                        .is_some_and(|name| name == paths::local_settings_folder_name())
+                })
             })
             .map(|(id, _)| *id)
             .collect();
