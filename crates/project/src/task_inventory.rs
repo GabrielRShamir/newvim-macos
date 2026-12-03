@@ -1175,9 +1175,9 @@ mod tests {
 
     fn greeting_template() -> TaskTemplate {
         TaskTemplate {
-            label: "echo $ZED_CUSTOM_GREETING".to_string(),
+            label: "echo $NEWVIM_CUSTOM_GREETING".to_string(),
             command: "echo".to_string(),
-            args: vec!["$ZED_CUSTOM_GREETING".to_string()],
+            args: vec!["$NEWVIM_CUSTOM_GREETING".to_string()],
             ..TaskTemplate::default()
         }
     }

@@ -1623,7 +1623,7 @@ async fn test_invalid_local_tasks_shows_location_and_error(cx: &mut gpui::TestAp
     // later assert that the `Event::Toast` even is emitted.
     fs.save(
         path!("/dir/.newvim/tasks.json").as_ref(),
-        &r#"[{ "label": "test $ZED_FOO", "command": "echo" }]"#.into(),
+        &r#"[{ "label": "test $NEWVIM_FOO", "command": "echo" }]"#.into(),
         Default::default(),
     )
     .await
@@ -1639,7 +1639,7 @@ async fn test_invalid_local_tasks_shows_location_and_error(cx: &mut gpui::TestAp
                 link: None,
             } => {
                 assert!(notification_id.starts_with("local-tasks-"));
-                assert!(message.contains("ZED_FOO"));
+                assert!(message.contains("NEWVIM_FOO"));
                 *saw_toast.borrow_mut() = true;
             }
             _ => {}
@@ -1666,7 +1666,7 @@ async fn test_fallback_to_single_worktree_tasks(cx: &mut gpui::TestAppContext) {
             ".newvim": {
                 "tasks.json": r#"[{
                     "label": "test worktree root",
-                    "command": "echo $ZED_WORKTREE_ROOT"
+                    "command": "echo $NEWVIM_WORKTREE_ROOT"
                 }]"#,
             },
             "a": {
