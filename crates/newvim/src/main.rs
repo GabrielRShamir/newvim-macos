@@ -35,6 +35,7 @@ actions!(
     newvim,
     [
         /// Shows every setting with its default value.
+        #[action(deprecated_aliases = ["zed::OpenDefaultSettings"])]
         OpenDefaultSettings,
         /// Translates a Vim, Neovim or Emacs config file into settings and key bindings.
         ImportConfig,

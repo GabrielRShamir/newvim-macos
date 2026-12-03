@@ -20,14 +20,6 @@ pub struct OpenBrowser {
     pub url: Arc<str>,
 }
 
-/// Opens a zed:// URL within the application.
-#[derive(Clone, PartialEq, Deserialize, JsonSchema, Action)]
-#[action(namespace = newvim, deprecated_aliases = ["zed::OpenZedUrl"])]
-#[serde(deny_unknown_fields)]
-pub struct OpenZedUrl {
-    pub url: Arc<str>,
-}
-
 /// Opens the keymap to either add a keybinding or change an existing one
 #[derive(PartialEq, Clone, Default, Action, JsonSchema, Serialize, Deserialize)]
 #[action(namespace = newvim, no_json, no_register)]
@@ -62,9 +54,6 @@ actions!(
         /// Opens the keymap editor.
         #[action(deprecated_aliases = ["zed_actions::OpenKeymapEditor", "zed::OpenKeymap"])]
         OpenKeymap,
-        /// Opens account settings.
-        #[action(deprecated_aliases = ["zed::OpenAccountSettings"])]
-        OpenAccountSettings,
         /// Opens server settings.
         #[action(deprecated_aliases = ["zed::OpenServerSettings"])]
         OpenServerSettings,
@@ -80,18 +69,12 @@ actions!(
         /// Views open source licenses.
         #[action(deprecated_aliases = ["zed::OpenLicenses"])]
         OpenLicenses,
-        /// Opens the Zed status page.
-        #[action(deprecated_aliases = ["zed::OpenStatusPage"])]
-        OpenStatusPage,
-        /// Opens the Zed merch store.
-        #[action(deprecated_aliases = ["zed::GetMerch"])]
-        GetMerch,
-        /// Opens the telemetry log.
-        #[action(deprecated_aliases = ["zed::OpenTelemetryLog"])]
-        OpenTelemetryLog,
         /// Opens the performance profiler.
         #[action(deprecated_aliases = ["zed::OpenPerformanceProfiler"])]
         OpenPerformanceProfiler,
+        /// Toggles the window between windowed and fullscreen.
+        #[action(deprecated_aliases = ["zed::ToggleFullScreen"])]
+        ToggleFullScreen,
         /// Opens the onboarding view.
         #[action(deprecated_aliases = ["zed::OpenOnboarding"])]
         OpenOnboarding,
