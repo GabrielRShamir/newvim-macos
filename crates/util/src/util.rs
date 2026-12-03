@@ -326,69 +326,28 @@ fn load_shell_from_passwd() -> Result<()> {
     Ok(())
 }
 
-/// Returns a shell escaped path for the current zed executable
+/// Returns a shell escaped path for the current executable
 #[cfg(not(target_family = "wasm"))]
-pub fn get_shell_safe_zed_path(shell_kind: shell::ShellKind) -> anyhow::Result<String> {
+pub fn get_shell_safe_executable_path(shell_kind: shell::ShellKind) -> anyhow::Result<String> {
     use anyhow::Context as _;
     use paths::PathExt;
-    let mut zed_path =
-        std::env::current_exe().context("Failed to determine current zed executable path.")?;
+    let mut executable_path =
+        std::env::current_exe().context("Failed to determine the NewVim executable path.")?;
     if cfg!(target_os = "linux")
-        && !zed_path.is_file()
-        && let Some(truncated) = zed_path
+        && !executable_path.is_file()
+        && let Some(truncated) = executable_path
             .clone()
             .file_name()
             .and_then(|s| s.to_str())
             .and_then(|n| n.strip_suffix(" (deleted)"))
     {
         // Might have been deleted during update; let's use the new binary if there is one.
-        zed_path.set_file_name(truncated);
+        executable_path.set_file_name(truncated);
     }
 
-    zed_path
+    executable_path
         .try_shell_safe(shell_kind)
         .context("Failed to shell-escape NewVim executable path.")
-}
-
-/// Returns a path for the zed cli executable, this function
-/// should be called from the zed executable, not zed-cli.
-pub fn get_zed_cli_path() -> Result<PathBuf> {
-    use anyhow::Context as _;
-    let zed_path =
-        std::env::current_exe().context("Failed to determine current zed executable path.")?;
-    let parent = zed_path
-        .parent()
-        .context("Failed to determine parent directory of zed executable path.")?;
-
-    let possible_locations: &[&str] = if cfg!(target_os = "macos") {
-        // On macOS, the zed executable and zed-cli are inside the app bundle,
-        // so here ./cli is for both installed and development builds.
-        &["./cli"]
-    } else if cfg!(target_os = "windows") {
-        // bin/zed.exe is for installed builds, ./cli.exe is for development builds.
-        &["bin/zed.exe", "./cli.exe"]
-    } else if cfg!(target_os = "linux") || cfg!(target_os = "freebsd") {
-        // bin is the standard, ./cli is for the target directory in development builds.
-        &["../bin/zed", "./cli"]
-    } else {
-        anyhow::bail!("unsupported platform for determining zed-cli path");
-    };
-
-    possible_locations
-        .iter()
-        .find_map(|p| {
-            parent
-                .join(p)
-                .canonicalize()
-                .ok()
-                .filter(|p| p != &zed_path)
-        })
-        .with_context(|| {
-            format!(
-                "could not find zed-cli from any of: {}",
-                possible_locations.join(", ")
-            )
-        })
 }
 
 #[cfg(unix)]
