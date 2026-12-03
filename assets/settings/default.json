@@ -15,7 +15,7 @@
   // The name of a base set of key bindings to use.
   // This setting can take the following values:
   //
-  // 1. "Zed" (the built-in NewVim keymap identifier)
+  // 1. "NewVim" (the built-in default keymap; "Zed" is still accepted)
   // 2. "VSCode"
   // 3. "Atom"
   // 4. "JetBrains"
@@ -24,7 +24,7 @@
   // 7. "Emacs"
   // 8. "Cursor"
   // 9. "None"
-  "base_keymap": "Zed",
+  "base_keymap": "NewVim",
   // The name of a font to use for rendering text in the editor
   "buffer_font_family": "Lilex",
   // Set the buffer text's font fallbacks, this will be merged with
@@ -575,7 +575,7 @@
   },
   // Whether to allow windows to tab together based on the user's tabbing preference (macOS only).
   "use_system_window_tabs": false,
-  // Which fullscreen mode the `zed::ToggleFullScreen` action enters (macOS only).
+  // Which fullscreen mode the `newvim::ToggleFullScreen` action enters (macOS only).
   //
   // 1. Use macOS's native fullscreen, which moves the window into its own Mission Control space.
   //     "native"

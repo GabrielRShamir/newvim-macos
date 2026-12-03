@@ -466,7 +466,7 @@ pub struct ExtensionsSettingsContent {
 )]
 pub enum BaseKeymapContent {
     #[default]
-    #[serde(alias = "NewVim")]
+    #[serde(rename = "NewVim", alias = "Zed")]
     Zed,
     VSCode,
     JetBrains,

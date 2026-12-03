@@ -27,9 +27,10 @@ pub struct OpenRecentProject {
 }
 
 actions!(
-    zed,
+    newvim,
     [
         /// Show the NewVim welcome screen
+        #[action(deprecated_aliases = ["zed::ShowWelcome"])]
         ShowWelcome
     ]
 );
