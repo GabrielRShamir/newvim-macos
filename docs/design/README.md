@@ -84,7 +84,7 @@ The brand is **pixel art only**. The earlier smooth, bevelled logo drafts are re
 | Surface | Asset | Treatment |
 |---|---|---|
 | App icon | Light: `brand/concepts/icon-cream.png`. Dark: `brand/concepts/icon-graphite.png` | `scripts/make_app_icon.py` cuts each body out of its concept, fits it to the macOS grid (an 824 px body on a 1024 canvas), and writes `brand/app-icon-1024.png`, `brand/app-icon-dark-1024.png` and `brand/AppIcon.icns` (light only). The Midnight and Platinum concepts are kept as alternates. |
-| Welcome screen | `brand/logo-wordmark.png` (wide) | At the top, followed by recent projects and three key hints styled as mode pills |
+| Workspace launcher | None | File actions and recent projects share a compact layout, with project names above their locations |
 | About | `brand/logo-stacked.png` ("NEW" over "Vim") | Centred, with the version shown below it in `text_muted` |
 | Empty pane | none | A dim monochrome diamond (`text_dim`) and the palette hint `⌘⇧P` |
 
@@ -101,7 +101,7 @@ What already exists, how to ship each piece, and who owns the files. Other threa
 | Light variant | Second entry in the same family | Next | Generator only |
 | Mode pill colours | `vim.<mode>.background` / `.foreground` theme keys, read by `crates/vim/src/mode_indicator.rs` | **Done (data only)** | Theme JSON only. Visible once feat/modular-roadmap (which carries `crates/vim`) merges and the theme is selected. |
 | App icon + `.app` | `[package.metadata.bundle]` in `crates/newvim/Cargo.toml` pointing at `docs/design/brand/AppIcon.icns` | Icon **done**, bundle not started | `crates/newvim/Cargo.toml` is hot, so the bundle metadata is added at integration. |
-| Welcome / About art | Start page: the empty-pane hook `workspace::LaunchpadPage` | Start page **done** (wordmark cropped to `assets/images/newvim_wordmark.png`, 640×256 shown at 320×128 pt). About art not started | `crates/newvim/src/home.rs` |
+| Workspace launcher | Empty-pane hook `workspace::LaunchpadPage` | Available. About art is a separate surface | `crates/newvim/src/home.rs` |
 | Tab bar polish | `crates/ui/src/components/tab*.rs` | In flight elsewhere | t3/polish-tab-bar-corners |
 
 ### App icon recipe
@@ -126,12 +126,12 @@ The design work lands in this order. Each step names who runs it, so this thread
 | 1 | **Freeze the design branch.** Commit `design/ux-system` as small commits: theme and generator, loader test, brand assets and icon script, docs. | design | `git log` shows the commits and the loader test passes |
 | 2 | ~~**Pick icon appearances.**~~ **Done Dec 2:** Cream is light, Graphite is dark. A `.icns` file holds only one appearance, so the macOS 27 dark variant needs an Icon Composer `.icon` file (or an asset catalog) compiled with `actool` into the bundle. That happens in step 4. | user decided, design built | `app-icon-1024.png` and `app-icon-dark-1024.png` exist |
 | 3 | **Hand off to integration.** Open a PR from `design/ux-system` into `feat/modular-roadmap`. It only adds files, so it merges cleanly. | design opens, main thread merges | PR merged |
-| 4 | **Wire the hot files** in one integration commit: the `"dark": "NewVim Arcade"` default in `assets/settings/default.json`, bundle metadata in `crates/newvim/Cargo.toml` plus `scripts/bundle_mac.sh`, and the wordmark and stacked logo in `crates/newvim_welcome`. **Bundle part done on `release/pre-alpha-bundle`:** the Arcade default, plus `scripts/bundle_mac.sh` → `target/release/bundle/NewVim.app` with the light and dark icon compiled by `actool`. Bundle metadata lives in the script, not `Cargo.toml`. See [`docs/release/pre-alpha.md`](../release/pre-alpha.md). The welcome logo is still to do. | main thread, or design once it is quiet | App launches in Arcade and `NewVim.app` shows the icon |
+| 4 | **Wire the hot files** in one integration commit: the `"dark": "NewVim Arcade"` default in `assets/settings/default.json`, bundle metadata in `crates/newvim/Cargo.toml` plus `scripts/bundle_mac.sh`. **Bundle part done on `release/pre-alpha-bundle`:** the Arcade default, plus `scripts/bundle_mac.sh` → `target/release/bundle/NewVim.app` with the light and dark icon compiled by `actool`. Bundle metadata lives in the script, not `Cargo.toml`. See [`docs/release/pre-alpha.md`](../release/pre-alpha.md). | main thread, or design once it is quiet | App launches in Arcade and `NewVim.app` shows the icon |
 | 5 | **Verify in the real app.** Screenshot each Vim mode pill, the palette, the welcome screen and the Dock icon, and compare them with `mock.html`. | design | Screenshots attached to the PR. Mismatches are filed or fixed |
 | 6 | **Polish.** Hand-clean or vector-trace the pixel art, then build the light theme (open question 3). | design | Later |
 
 ## Open questions
 
 1. Should the default dark theme be NewVim Arcade, or should One Dark stay the default and Arcade be opt-in?
-2. ~~Which logo is canonical?~~ Decided Dec 2: pixel art only. The monogram is the icon, the wordmark goes on the welcome screen, and the stacked logo goes on About.
+2. ~~Which logo is canonical?~~ Decided Dec 2: pixel art only. The monogram is the app icon, the wordmark is brand artwork, and the stacked logo is reserved for About.
 3. Should the light theme be a true light theme, or a "paper" variant that keeps the amber cursor? Parked until the core ideas are settled.

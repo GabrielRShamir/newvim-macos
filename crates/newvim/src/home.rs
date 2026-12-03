@@ -1,10 +1,8 @@
-//! The start page. A window with nothing open shows it in its empty pane: the wordmark,
-//! New File and Open, recent folders, and three keys worth knowing (docs/design/README.md,
-//! "Brand surfaces"). Everything on it runs a real action, and shows that action's key.
+//! The empty workspace launcher and its recent local projects.
 
-use gpui::{Action, AppContext as _, FocusHandle, Hsla, WeakEntity, img};
+use gpui::{Action, AppContext as _, FocusHandle, WeakEntity};
 use settings::{DefaultOpenBehavior, Settings as _};
-use ui::{ButtonLike, KeyBinding, prelude::*};
+use ui::{ButtonLike, TintColor, Tooltip, prelude::*};
 use util::{ResultExt as _, paths::PathExt as _};
 use workspace::{
     AppState, LaunchpadPage, OpenMode, RecentWorkspace, SerializedWorkspaceLocation, Workspace,
@@ -91,275 +89,168 @@ impl Home {
 }
 
 impl Render for Home {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focus = &self.focus_handle;
         let colors = cx.theme().colors();
-
-        let start = [
-            row(
-                "new-file",
-                IconName::Plus,
-                "New File".into(),
-                None,
-                &workspace::NewFile,
-                focus,
-                cx,
-            ),
-            row(
+        let start = v_flex()
+            .w(rems(12.))
+            .max_w_full()
+            .gap_2()
+            .child(start_button(
                 "open",
+                "Open File or Folder…",
                 IconName::FolderOpen,
-                "Open File or Folder…".into(),
-                None,
+                ButtonStyle::Tinted(TintColor::Accent),
                 &workspace::Open::DEFAULT,
                 focus,
-                cx,
-            ),
-        ];
+            ))
+            .child(start_button(
+                "new-file",
+                "New File",
+                IconName::Plus,
+                ButtonStyle::Outlined,
+                &workspace::NewFile,
+                focus,
+            ));
 
-        let recent = self.recent.as_ref().map(|recent| {
-            if recent.is_empty() {
-                return div()
-                    .pl_2()
-                    .child(
-                        Label::new("Folders you open will be listed here.")
-                            .size(LabelSize::Small)
-                            .color(Color::Muted),
-                    )
-                    .into_any_element();
-            }
-            v_flex()
-                .children(recent.iter().enumerate().map(|(index, recent)| {
-                    let paths = recent.identity_paths.paths();
-                    let names: Vec<String> = paths
-                        .iter()
-                        .filter_map(|path| path.file_name())
-                        .map(|name| name.to_string_lossy().into_owned())
-                        .collect();
-                    let parent = paths
-                        .first()
-                        .and_then(|path| path.parent())
-                        .map(|parent| parent.compact().to_string_lossy().into_owned().into());
-                    row(
-                        ("recent", index),
-                        IconName::Folder,
-                        names.join(", ").into(),
-                        parent,
-                        &OpenRecentProject { index },
-                        focus,
-                        cx,
-                    )
-                }))
-                .into_any_element()
-        });
+        let recent = v_flex()
+            .flex_basis(rems(15.))
+            .flex_grow(1.)
+            .min_w_0()
+            .gap_2()
+            .child(Label::new("Recent Projects").weight(gpui::FontWeight::SEMIBOLD))
+            .children(self.recent.as_ref().map(|recent| {
+                if recent.is_empty() {
+                    return div()
+                        .child(
+                            Label::new("No recent projects")
+                                .size(LabelSize::Small)
+                                .color(Color::Muted),
+                        )
+                        .into_any_element();
+                }
 
-        // Styled as the Vim mode pills (Normal, Insert, Visual), as the design asks.
-        let settings: &dyn Action = if cfg!(feature = "settings-ui") {
-            &zed_actions::OpenSettings
-        } else {
-            &zed_actions::OpenSettingsFile
-        };
-        let hints = [
-            key_hint(
-                "hint-commands",
-                &zed_actions::command_palette::Toggle,
-                "Commands",
-                (colors.vim_normal_background, colors.vim_normal_foreground),
-                focus,
-                window,
-                cx,
-            ),
-            key_hint(
-                "hint-settings",
-                settings,
-                "Settings",
-                (colors.vim_insert_background, colors.vim_insert_foreground),
-                focus,
-                window,
-                cx,
-            ),
-            #[cfg(feature = "welcome")]
-            Some(editing_style_hint(
-                (colors.vim_visual_background, colors.vim_visual_foreground),
-                focus,
-                cx,
-            )),
-        ];
+                v_flex()
+                    .children(
+                        recent
+                            .iter()
+                            .enumerate()
+                            .map(|(index, recent)| recent_row(index, recent, focus)),
+                    )
+                    .into_any_element()
+            }));
 
         v_flex()
-            // The start page key bindings: cmd-n, and cmd-1 to cmd-5 for recent folders.
+            // Keep the global New File binding and the recent-project number bindings.
             .key_context("Welcome")
-            .track_focus(&self.focus_handle)
+            .track_focus(focus)
+            .tab_group()
             .on_action(cx.listener(Self::open_recent))
             .size_full()
             .items_center()
-            .justify_center()
             .bg(colors.editor_background)
             .child(
                 v_flex()
                     .id("home")
-                    .w(rems(26.))
-                    .max_w_full()
+                    .w_full()
+                    .max_w(rems(38.))
                     .max_h_full()
-                    .p_6()
-                    .gap_6()
+                    .px_6()
+                    .pt_12()
+                    .pb_6()
+                    .gap_4()
                     .overflow_y_scroll()
                     .child(
-                        h_flex().justify_center().child(
-                            // 640×256 art at 320×128 points: one pixel per device pixel on
-                            // Retina, so it is never resampled (blurred).
-                            img("images/newvim_wordmark.png")
-                                .flex_none()
-                                .w(px(320.))
-                                .h(px(128.))
-                                .rounded_md(),
-                        ),
+                        Label::new("Workspace")
+                            .size(LabelSize::Custom(rems(1.625)))
+                            .weight(gpui::FontWeight::SEMIBOLD),
                     )
-                    .child(section("Start").children(start))
-                    .children(recent.map(|recent| section("Recent").child(recent)))
                     .child(
                         h_flex()
+                            .items_start()
                             .flex_wrap()
-                            .justify_center()
-                            .gap_x_4()
-                            .gap_y_1()
-                            .children(hints.into_iter().flatten()),
+                            .gap_6()
+                            .pt_4()
+                            .border_t_1()
+                            .border_color(colors.border_variant)
+                            .child(start)
+                            .child(recent),
                     ),
             )
     }
 }
 
-fn section(title: &'static str) -> gpui::Div {
-    v_flex().gap_0p5().child(
-        div()
-            .pl_2()
-            .pb_1()
-            .child(Label::new(title).size(LabelSize::Small).color(Color::Muted)),
-    )
-}
-
-/// One line of the start page: icon, title, a muted detail, and the action's key binding.
-fn row(
-    id: impl Into<ElementId>,
+fn start_button(
+    id: &'static str,
+    title: &'static str,
     icon: IconName,
-    title: SharedString,
-    detail: Option<SharedString>,
+    style: ButtonStyle,
     action: &dyn Action,
     focus: &FocusHandle,
-    cx: &App,
-) -> AnyElement {
-    let key_binding = KeyBinding::for_action_in(action, focus, cx).size(rems_from_px(12_f32));
-    let (action, focus) = (action.boxed_clone(), focus.clone());
-    ButtonLike::new(id)
-        .full_width()
+) -> Button {
+    let tooltip = Tooltip::for_action_title_in(title, action, focus);
+    let action = action.boxed_clone();
+    let focus = focus.clone();
+    Button::new(id, title)
+        .start_icon(Icon::new(icon).size(IconSize::Small))
+        .style(style)
         .size(ButtonSize::Large)
+        .full_width()
+        .tab_index(0_isize)
+        .tooltip(tooltip)
+        .on_click(move |_, window, cx| focus.dispatch_action(&*action, window, cx))
+}
+
+fn recent_row(index: usize, recent: &RecentWorkspace, focus: &FocusHandle) -> ButtonLike {
+    let paths = recent.identity_paths.paths();
+    let title = paths
+        .iter()
+        .map(|path| {
+            path.file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy()
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let parent = paths
+        .first()
+        .and_then(|path| path.parent())
+        .map(|parent| parent.compact().to_string_lossy().into_owned());
+    let action = OpenRecentProject { index };
+    let description = parent
+        .as_ref()
+        .map_or_else(|| title.clone(), |parent| format!("{title}\n{parent}"));
+    let tooltip = Tooltip::for_action_title_in(description, &action, focus);
+    let focus = focus.clone();
+    ButtonLike::new(("recent", index))
+        .full_width()
+        .height(rems(2.875).into())
+        .tab_index(0_isize)
+        .aria_label(title.clone())
+        .tooltip(tooltip)
         .child(
             h_flex()
                 .w_full()
                 .min_w_0()
                 .gap_2()
-                .child(Icon::new(icon).size(IconSize::Small).color(Color::Muted))
                 .child(
-                    h_flex()
-                        .flex_1()
+                    Icon::new(IconName::Folder)
+                        .size(IconSize::Small)
+                        .color(Color::Muted),
+                )
+                .child(
+                    v_flex()
+                        .text_left()
                         .min_w_0()
-                        .gap_2()
+                        .flex_1()
                         .child(Label::new(title).truncate())
-                        .children(detail.map(|detail| {
-                            Label::new(detail)
+                        .children(parent.map(|parent| {
+                            Label::new(parent)
                                 .size(LabelSize::Small)
                                 .color(Color::Muted)
                                 .truncate()
                         })),
-                )
-                .child(key_binding),
+                ),
         )
-        .on_click(move |_, window, cx| focus.dispatch_action(&*action, window, cx))
-        .into_any_element()
-}
-
-/// A key worth knowing, in a mode pill. `None` when the key is unbound.
-fn key_hint(
-    id: &'static str,
-    action: &dyn Action,
-    what: &'static str,
-    mode_colors: (Hsla, Hsla),
-    focus: &FocusHandle,
-    window: &Window,
-    cx: &App,
-) -> Option<AnyElement> {
-    let (background, foreground) = pill_colors(mode_colors, cx);
-    let key_binding = KeyBinding::for_action_in(action, focus, cx)
-        .size(rems_from_px(12_f32))
-        .color(Color::Custom(foreground));
-    key_binding.has_binding(window).then(|| {
-        hint(
-            id,
-            key_binding,
-            what,
-            background,
-            action.boxed_clone(),
-            focus,
-            cx,
-        )
-    })
-}
-
-/// The current editing style in a pill; opens the page that changes it.
-#[cfg(feature = "welcome")]
-fn editing_style_hint(mode_colors: (Hsla, Hsla), focus: &FocusHandle, cx: &App) -> AnyElement {
-    let (background, foreground) = pill_colors(mode_colors, cx);
-    let style = Label::new(newvim_welcome::Style::current(cx).name().to_uppercase())
-        .size(LabelSize::XSmall)
-        .weight(gpui::FontWeight::BOLD)
-        .color(Color::Custom(foreground));
-    hint(
-        "hint-editing-style",
-        style,
-        "Editing style",
-        background,
-        newvim_welcome::EditingStyle.boxed_clone(),
-        focus,
-        cx,
-    )
-}
-
-/// A pill, then what it does. Clicking either runs the action.
-fn hint(
-    id: &'static str,
-    pill: impl IntoElement,
-    what: &'static str,
-    background: Hsla,
-    action: Box<dyn Action>,
-    focus: &FocusHandle,
-    cx: &App,
-) -> AnyElement {
-    let focus = focus.clone();
-    h_flex()
-        .id(id)
-        .gap_1p5()
-        .p_0p5()
-        .rounded_sm()
-        .cursor_pointer()
-        .hover(|this| this.bg(cx.theme().colors().element_hover))
-        .child(
-            h_flex()
-                .h_5()
-                .px_1p5()
-                .rounded_sm()
-                .bg(background)
-                .child(pill),
-        )
-        .child(Label::new(what).size(LabelSize::Small).color(Color::Muted))
-        .on_click(move |_, window, cx| focus.dispatch_action(&*action, window, cx))
-        .into_any_element()
-}
-
-/// A theme without mode pill colors gets plain keys, as the status bar does.
-fn pill_colors((background, foreground): (Hsla, Hsla), cx: &App) -> (Hsla, Hsla) {
-    if background.is_transparent() || foreground.is_transparent() {
-        let colors = cx.theme().colors();
-        (colors.element_background, colors.text)
-    } else {
-        (background, foreground)
-    }
+        .on_click(move |_, window, cx| focus.dispatch_action(&action, window, cx))
 }

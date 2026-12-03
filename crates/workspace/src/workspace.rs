@@ -8374,8 +8374,7 @@ fn project_window_title(project: &Project, cx: &App) -> String {
     }
 
     if title.is_empty() {
-        // Keep the default untitled-window text instead of showing a blank title.
-        "empty project".to_string()
+        "NewVim".to_string()
     } else {
         title
     }
@@ -11966,7 +11965,7 @@ mod tests {
             });
         });
         cx.executor().run_until_parked();
-        assert_eq!(cx.window_title().as_deref(), Some("empty project"));
+        assert_eq!(cx.window_title().as_deref(), Some("NewVim"));
     }
 
     #[gpui::test]

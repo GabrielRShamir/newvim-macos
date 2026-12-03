@@ -57,7 +57,7 @@ already ancestors.
 
 | Issue | Available in the app | Scope |
 |---|---|---|
-| #2 | Arcade start page, local recent projects, session restore, and Finder open events | Startup restores local windows according to `restore_on_startup`. Remote workspaces require an explicit connection. |
+| #2 | Workspace launcher, local recent projects, session restore, and Finder open events | Startup restores local windows according to `restore_on_startup`. Remote workspaces require an explicit connection. |
 | #3 | Project file tree with directory folding and keyboard navigation | Uses the project's existing hidden and ignored file settings. |
 | #4 | Terminal panel and terminal tabs | The shell opens in the project directory. Use View > Terminal or Ctrl+backtick. |
 | #5 | Image tabs, Markdown preview, and PDF handoff | Use View > Markdown Preview. Local PDFs open in the system reader from the file tab. |
@@ -65,7 +65,7 @@ already ancestors.
 | #7 | NewVim names in menus, settings, key binding labels and the palette | Existing stored identifiers still load. NewVim writes the original default keymap identifier for older builds. |
 | #8 | Settings opens on Essentials | Full settings remain searchable. |
 | #9 | Installed extensions and native folder install | The catalog is local. Extensions contain data, and WASM grammars still require the opt-in feature. |
-| #10 | Arcade wordmark and visible Vim mode pills | One Light remains the light theme. Animated splits and further native tab styling are open. |
+| #10 | Visible Arcade Vim mode pills | One Light remains the light theme. Animated splits and further native tab styling are open. |
 
 The draft PR remains the review and CI entry point. The signed local bundle is built with
 `scripts/bundle_mac.sh`. See [pre-alpha packaging](release/pre-alpha.md).
