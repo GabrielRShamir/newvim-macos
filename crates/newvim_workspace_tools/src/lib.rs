@@ -17,7 +17,10 @@ pub const MODULE: Module = Module::new(
     "workspace-tools",
     "Project title, symbols, tab switcher, diagnostics and local Git changes",
     init,
-);
+)
+.keymap(newvim_module::Keymap::Inline(
+    r#"[{"context": "Workspace", "bindings": {"ctrl-shift-g": "git::Status"}}]"#,
+));
 
 fn init(cx: &mut App) {
     outline::init(cx);
@@ -132,5 +135,54 @@ mod tests {
                 assert!(!editor.read(cx).text(cx).is_empty());
             });
         }
+    }
+
+    #[gpui::test]
+    async fn git_shortcut_opens_read_only_status(cx: &mut TestAppContext) {
+        let state = cx.update(|cx| {
+            let state = AppState::test(cx);
+            theme_settings::init(theme::LoadThemes::JustBase, cx);
+            editor::init(cx);
+            init(cx);
+            let newvim_module::Keymap::Inline(keymap) = MODULE.keymap else {
+                panic!("workspace-tools must override the unavailable Git panel shortcut");
+            };
+            cx.bind_keys(settings::KeymapFile::load_panic_on_failure(keymap, cx));
+            state
+        });
+        let root = Path::new("/repository");
+        state
+            .fs
+            .as_fake()
+            .insert_tree(root, serde_json::json!({".git": {}}))
+            .await;
+        let project = Project::test(state.fs.clone(), [root], cx).await;
+        project
+            .update(cx, |project, cx| project.git_scans_complete(cx))
+            .await;
+        let (multi, cx) =
+            cx.add_window_view(|window, cx| MultiWorkspace::test_new(project, window, cx));
+        let workspace = multi.read_with(cx, |multi, _| multi.workspace().clone());
+
+        cx.simulate_keystrokes("ctrl-shift-g");
+        workspace.read_with(cx, |ws, cx| {
+            let editor = ws
+                .active_item_as::<Editor>(cx)
+                .expect("Git shortcut did not open a report");
+            assert_eq!(editor.read(cx).title(cx), "Git Status — repository");
+            assert!(editor.read(cx).read_only(cx));
+        });
+
+        cx.dispatch_action(SwitchTab::default());
+        workspace.read_with(cx, |ws, cx| {
+            assert!(ws.active_modal::<tab_switcher::TabSwitcher>(cx).is_some());
+        });
+        workspace.update_in(cx, |ws, window, cx| {
+            ws.hide_modal(window, cx);
+        });
+        cx.dispatch_action(workspace::ToggleProjectSymbols);
+        workspace.update_in(cx, |ws, window, cx| {
+            assert!(ws.has_active_modal(window, cx));
+        });
     }
 }
