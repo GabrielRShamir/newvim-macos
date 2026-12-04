@@ -1516,7 +1516,7 @@ mod tests {
         // a long poll recorded before the trace scope (and its journal
         // collector) is created.
         let setup_task = foreground_executor.spawn(async move {
-            std::thread::sleep(Duration::from_millis(80));
+            std::thread::sleep(Duration::from_millis(500));
         });
         run_task_to_completion(&foreground_executor, setup_task);
 
@@ -1535,13 +1535,13 @@ mod tests {
             .foreground_work()
             .expect("the measured task's poll should be reported");
         assert!(
-            summary.max < Duration::from_millis(40),
-            "setup work's 80ms poll must not leak into the measured summary, got {:?}",
+            summary.max < Duration::from_millis(250),
+            "setup work's 500ms poll must not leak into the measured summary, got {:?}",
             summary.max
         );
         assert!(
-            summary.total < Duration::from_millis(40),
-            "setup work's 80ms poll must not leak into the measured total, got {:?}",
+            summary.total < Duration::from_millis(250),
+            "setup work's 500ms poll must not leak into the measured total, got {:?}",
             summary.total
         );
     }
