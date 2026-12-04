@@ -1,0 +1,1669 @@
+//! The terminal engine: WezTerm's `wezterm-term` models the screen, and shells
+//! run through `portable-pty` with a reader thread feeding the model.
+//!
+//! `wezterm-term` has no viewport, selection, vi mode or search, so those live
+//! here, on top of its screen. Points use the crate's coordinates: line 0 is the
+//! top of the live screen and negative lines reach into scrollback.
+
+use std::{
+    borrow::Cow,
+    io::{self, Read as _, Write as _},
+    ops::RangeInclusive,
+    path::PathBuf,
+    process::ExitStatus,
+    sync::{Arc, mpsc},
+};
+
+mod hyperlinks;
+
+use anyhow::{Context as _, Result};
+use futures::channel::mpsc::UnboundedSender;
+use parking_lot::Mutex;
+use portable_pty::{Child, CommandBuilder, MasterPty, PtySize};
+use regex::{Regex, RegexBuilder};
+use termwiz::{
+    color::ColorAttribute,
+    escape::{Action, parser::Parser},
+    surface::{CursorShape as WezCursorShape, CursorVisibility},
+};
+use util::paths::PathStyle;
+use wezterm_term::{
+    Alert, AlertHandler, CellAttributes, Clipboard, ClipboardSelection, Hyperlink as WezHyperlink,
+    Intensity, Line, MouseEncoding, TerminalConfiguration, TerminalSize, Underline,
+    color::ColorPalette,
+};
+
+use crate::{
+    Cell, Color, Content, Cursor, CursorShape, GridLinesChange, HoveredWord, Hyperlink,
+    HyperlinkData, IndexedCell, Modes, NamedColor, Point, PtyEvent, Range, RenderableCells, Rgb,
+    Scroll, Search, Selection, SelectionRange, SelectionSide, SelectionType, TerminalBackendEvent,
+    TerminalBounds, ViMotion,
+    pty_info::ProcessIdGetter,
+    terminal_settings::{AlternateScroll, CursorShape as SettingsCursorShape},
+};
+
+pub(super) use hyperlinks::{HyperlinkMatch, RegexSearches};
+
+pub(super) type EngineTermLock = Mutex<EngineTerm>;
+pub(super) type EngineHyperlink = Arc<WezHyperlink>;
+pub(super) type EngineSearch = Regex;
+
+const SEMANTIC_ESCAPE_CHARS: &str = ",│`|:\"' ()[]{}<>\t─";
+
+const BOLD: u16 = 1;
+const DIM: u16 = 1 << 1;
+const ITALIC: u16 = 1 << 2;
+const UNDERLINE: u16 = 1 << 3;
+const UNDERCURL: u16 = 1 << 4;
+const STRIKEOUT: u16 = 1 << 5;
+const INVERSE: u16 = 1 << 6;
+const WIDE_CHAR: u16 = 1 << 7;
+const WIDE_CHAR_SPACER: u16 = 1 << 8;
+const WRAPLINE: u16 = 1 << 9;
+
+const ANSI_COLORS: [NamedColor; 16] = [
+    NamedColor::Black,
+    NamedColor::Red,
+    NamedColor::Green,
+    NamedColor::Yellow,
+    NamedColor::Blue,
+    NamedColor::Magenta,
+    NamedColor::Cyan,
+    NamedColor::White,
+    NamedColor::BrightBlack,
+    NamedColor::BrightRed,
+    NamedColor::BrightGreen,
+    NamedColor::BrightYellow,
+    NamedColor::BrightBlue,
+    NamedColor::BrightMagenta,
+    NamedColor::BrightCyan,
+    NamedColor::BrightWhite,
+];
+
+/// One grid cell, converted from WezTerm's line storage.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub(super) struct EngineCell {
+    c: char,
+    fg: Color,
+    bg: Color,
+    flags: u16,
+    /// Rare data shares one allocation between clones, like Alacritty's cells did.
+    pub(super) extra: Option<Arc<CellExtra>>,
+}
+
+#[derive(Debug, Clone, Default, Eq, PartialEq)]
+pub(super) struct CellExtra {
+    zerowidth: Vec<char>,
+    hyperlink: Option<Hyperlink>,
+}
+
+impl Default for EngineCell {
+    fn default() -> Self {
+        Self {
+            c: ' ',
+            fg: Color::Named(NamedColor::Foreground),
+            bg: Color::Named(NamedColor::Background),
+            flags: 0,
+            extra: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct EngineTermConfig {
+    pub(super) scrolling_history: usize,
+    cursor_shape: SettingsCursorShape,
+    osc52: bool,
+}
+
+#[derive(Debug)]
+struct WezConfig {
+    scrollback: usize,
+}
+
+impl TerminalConfiguration for WezConfig {
+    fn scrollback_size(&self) -> usize {
+        self.scrollback
+    }
+
+    // shortcut: OSC 4/10/11 colour queries are answered from WezTerm's default
+    // palette, not the theme; feed theme colours in here when a program needs them.
+    fn color_palette(&self) -> ColorPalette {
+        ColorPalette::default()
+    }
+}
+
+/// The emulator plus the state `wezterm-term` leaves to the embedder.
+pub(super) struct EngineTerm {
+    term: wezterm_term::Terminal,
+    display_offset: usize,
+    /// Lines are stable row indices, so output scrolling the screen does not move it.
+    selection: Option<Selection>,
+    /// Some while vi mode is on; the line is a stable row index.
+    vi_cursor: Option<Point>,
+    alternate_scroll: bool,
+    cursor_shape: SettingsCursorShape,
+    pty_writer: PtyWriter,
+}
+
+impl EngineTerm {
+    fn rows(&self) -> usize {
+        self.term.screen().physical_rows
+    }
+
+    fn columns(&self) -> usize {
+        self.term.screen().physical_cols
+    }
+
+    fn history(&self) -> usize {
+        self.term.screen().scrollback_rows() - self.rows()
+    }
+
+    fn topmost_line(&self) -> i32 {
+        -(self.history() as i32)
+    }
+
+    fn bottommost_line(&self) -> i32 {
+        self.rows() as i32 - 1
+    }
+
+    /// Stable row index of line 0.
+    fn origin(&self) -> i32 {
+        self.term.screen().visible_row_to_stable_row(0) as i32
+    }
+
+    fn to_stable(&self, point: Point) -> Point {
+        Point::new(point.line + self.origin(), point.column)
+    }
+
+    fn from_stable(&self, point: Point) -> Point {
+        Point::new(point.line - self.origin(), point.column)
+    }
+
+    fn clamp(&self, point: Point) -> Point {
+        Point::new(
+            point
+                .line
+                .clamp(self.topmost_line(), self.bottommost_line()),
+            point.column.min(self.columns() - 1),
+        )
+    }
+
+    fn with_lines<R>(&self, lines: RangeInclusive<i32>, f: impl FnOnce(&[&Line]) -> R) -> R {
+        let history = self.history() as i32;
+        let start = (history + lines.start()).max(0) as usize;
+        let end = (history + lines.end() + 1).max(0) as usize;
+        let mut f = Some(f);
+        let mut result = None;
+        self.term.screen().with_phys_lines(start..end, |rows| {
+            if let Some(f) = f.take() {
+                result = Some(f(rows));
+            }
+        });
+        result.expect("with_phys_lines calls its closure once")
+    }
+
+    fn row_cells(&self, line: i32) -> Vec<EngineCell> {
+        let columns = self.columns();
+        self.with_lines(line..=line, |rows| match rows.first() {
+            Some(row) => row_cells(row, columns),
+            None => vec![EngineCell::default(); columns],
+        })
+    }
+
+    fn is_wrapped(&self, line: i32) -> bool {
+        self.with_lines(line..=line, |rows| {
+            rows.first().is_some_and(|row| row.last_cell_was_wrapped())
+        })
+    }
+
+    fn line_search_left(&self, mut line: i32) -> i32 {
+        while line > self.topmost_line() && self.is_wrapped(line - 1) {
+            line -= 1;
+        }
+        line
+    }
+
+    fn line_search_right(&self, mut line: i32) -> i32 {
+        while line < self.bottommost_line() && self.is_wrapped(line) {
+            line += 1;
+        }
+        line
+    }
+
+    /// Runs output through the emulator, keeping a scrolled viewport on the same
+    /// text. Returns whether cursor blinking changed.
+    fn advance(&mut self, f: impl FnOnce(&mut wezterm_term::Terminal)) -> bool {
+        let alt_screen = self.term.is_alt_screen_active();
+        let origin = self.origin();
+        let blinking = cursor_blinking(self);
+        f(&mut self.term);
+        if self.display_offset > 0 && alt_screen == self.term.is_alt_screen_active() {
+            let scrolled = (self.origin() - origin).max(0) as usize;
+            self.display_offset = (self.display_offset + scrolled).min(self.history());
+        }
+        blinking != cursor_blinking(self)
+    }
+
+    fn perform(&mut self, actions: Vec<Action>) -> bool {
+        self.advance(|term| term.perform_actions(actions))
+    }
+
+    fn modes(&self) -> Modes {
+        let term = &self.term;
+        let mut modes = Modes::empty();
+        for (enabled, mode) in [
+            (term.application_cursor_keys_enabled(), Modes::APP_CURSOR),
+            (term.application_keypad_enabled(), Modes::APP_KEYPAD),
+            (
+                term.cursor_pos().visibility == CursorVisibility::Visible,
+                Modes::SHOW_CURSOR,
+            ),
+            (term.dec_auto_wrap_enabled(), Modes::LINE_WRAP),
+            (term.dec_origin_mode_enabled(), Modes::ORIGIN),
+            (term.insert_mode_enabled(), Modes::INSERT),
+            // shortcut: LNM (LINE_FEED_NEW_LINE) is private in wezterm-term and only
+            // shown in the debug view; read it if keys ever depend on it.
+            (term.focus_tracking_enabled(), Modes::FOCUS_IN_OUT),
+            // shortcut: follows the setting only; `CSI ? 1007 h/l` from programs is ignored.
+            (self.alternate_scroll, Modes::ALTERNATE_SCROLL),
+            (term.bracketed_paste_enabled(), Modes::BRACKETED_PASTE),
+            (
+                term.get_mouse_encoding() == MouseEncoding::SGR,
+                Modes::SGR_MOUSE,
+            ),
+            (
+                term.get_mouse_encoding() == MouseEncoding::Utf8,
+                Modes::UTF8_MOUSE,
+            ),
+            (term.is_alt_screen_active(), Modes::ALT_SCREEN),
+            (term.mouse_tracking_enabled(), Modes::MOUSE_REPORT_CLICK),
+            (term.button_event_mouse_enabled(), Modes::MOUSE_DRAG),
+            (term.any_event_mouse_enabled(), Modes::MOUSE_MOTION),
+            (self.vi_cursor.is_some(), Modes::VI),
+        ] {
+            if enabled {
+                modes.insert(mode);
+            }
+        }
+        modes
+    }
+}
+
+fn row_cells(row: &Line, columns: usize) -> Vec<EngineCell> {
+    let mut cells = vec![EngineCell::default(); columns];
+    for cell in row.visible_cells() {
+        let column = cell.cell_index();
+        if column >= columns {
+            break;
+        }
+        let mut engine_cell = engine_cell(cell.str(), cell.attrs());
+        if cell.width() > 1 && column + 1 < columns {
+            engine_cell.flags |= WIDE_CHAR;
+            cells[column + 1] = EngineCell {
+                c: ' ',
+                flags: WIDE_CHAR_SPACER,
+                fg: engine_cell.fg,
+                bg: engine_cell.bg,
+                extra: None,
+            };
+        }
+        cells[column] = engine_cell;
+    }
+    if row.last_cell_was_wrapped()
+        && let Some(last) = cells.last_mut()
+    {
+        last.flags |= WRAPLINE;
+    }
+    cells
+}
+
+fn engine_cell(text: &str, attrs: &CellAttributes) -> EngineCell {
+    let mut chars = text.chars();
+    let c = chars.next().unwrap_or(' ');
+    let zerowidth = chars.collect::<Vec<_>>();
+    let hyperlink = attrs
+        .hyperlink()
+        .map(|link| Hyperlink::from_engine(link.clone()));
+
+    let mut flags = 0;
+    match attrs.intensity() {
+        Intensity::Bold => flags |= BOLD,
+        Intensity::Half => flags |= DIM,
+        Intensity::Normal => {}
+    }
+    match attrs.underline() {
+        Underline::None => {}
+        Underline::Curly => flags |= UNDERCURL,
+        _ => flags |= UNDERLINE,
+    }
+    if attrs.italic() {
+        flags |= ITALIC;
+    }
+    if attrs.strikethrough() {
+        flags |= STRIKEOUT;
+    }
+    if attrs.reverse() {
+        flags |= INVERSE;
+    }
+
+    EngineCell {
+        c,
+        fg: engine_color(attrs.foreground(), NamedColor::Foreground),
+        bg: engine_color(attrs.background(), NamedColor::Background),
+        flags,
+        extra: (!zerowidth.is_empty() || hyperlink.is_some()).then(|| {
+            Arc::new(CellExtra {
+                zerowidth,
+                hyperlink,
+            })
+        }),
+    }
+}
+
+fn engine_color(color: ColorAttribute, default: NamedColor) -> Color {
+    match color {
+        ColorAttribute::Default => Color::Named(default),
+        ColorAttribute::PaletteIndex(index) => match ANSI_COLORS.get(index as usize) {
+            Some(named) => Color::Named(*named),
+            None => Color::Indexed(index),
+        },
+        ColorAttribute::TrueColorWithPaletteFallback(color, _)
+        | ColorAttribute::TrueColorWithDefaultFallback(color) => {
+            let (r, g, b, _) = color.to_srgb_u8();
+            Color::Spec(Rgb { r, g, b })
+        }
+    }
+}
+
+/// Sends engine events to the [`crate::Terminal`].
+#[derive(Clone)]
+struct EventSender {
+    sender: UnboundedSender<PtyEvent>,
+    generation: u64,
+}
+
+impl EventSender {
+    fn send(&self, event: TerminalBackendEvent) {
+        self.sender
+            .unbounded_send(PtyEvent::Event(event, self.generation))
+            .ok();
+    }
+}
+
+/// The PTY writer, shared by keyboard input and the emulator's answerbacks.
+/// Empty until a PTY is attached; display-only terminals drop answerbacks.
+type PtyWriter = Arc<Mutex<Option<Box<dyn io::Write + Send>>>>;
+
+/// The emulator's writer. `wezterm-term` calls it from its own writer thread.
+struct AnswerbackWriter(PtyWriter);
+
+impl io::Write for AnswerbackWriter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if let Some(writer) = self.0.lock().as_mut()
+            && let Err(error) = writer.write_all(buf).and_then(|()| writer.flush())
+        {
+            log::error!("failed to write terminal answerback to pty: {error}");
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl AlertHandler for EventSender {
+    fn alert(&mut self, alert: Alert) {
+        match alert {
+            Alert::Bell => self.send(TerminalBackendEvent::Bell),
+            Alert::WindowTitleChanged(title) if title.is_empty() => {
+                self.send(TerminalBackendEvent::ResetTitle)
+            }
+            Alert::WindowTitleChanged(title) => self.send(TerminalBackendEvent::Title(title)),
+            _ => {}
+        }
+    }
+}
+
+impl Clipboard for EventSender {
+    fn set_contents(&self, _: ClipboardSelection, data: Option<String>) -> anyhow::Result<()> {
+        if let Some(data) = data {
+            self.send(TerminalBackendEvent::ClipboardStore(data));
+        }
+        Ok(())
+    }
+}
+
+/// A spawned shell: the PTY master and its child process.
+pub(super) struct EnginePty {
+    master: Box<dyn MasterPty + Send>,
+    child: Box<dyn Child + Send + Sync>,
+}
+
+#[cfg(unix)]
+impl From<&EnginePty> for ProcessIdGetter {
+    fn from(pty: &EnginePty) -> Self {
+        Self::new(
+            pty.master.as_raw_fd().unwrap_or(-1),
+            pty.child.process_id().unwrap_or(0),
+        )
+    }
+}
+
+#[cfg(windows)]
+impl From<&EnginePty> for ProcessIdGetter {
+    fn from(pty: &EnginePty) -> Self {
+        let handle = pty
+            .child
+            .as_raw_handle()
+            .map_or(0, |handle| handle as isize as i32);
+        Self::new(handle, pty.child.process_id().unwrap_or(0))
+    }
+}
+
+enum PtyMessage {
+    Input(Cow<'static, [u8]>),
+    Resize(PtySize),
+    Shutdown,
+}
+
+/// Feeds the writer thread, which owns the PTY master and its writer.
+pub(super) struct PtySender {
+    sender: mpsc::Sender<PtyMessage>,
+}
+
+impl PtySender {
+    pub(super) fn notify(&self, input: impl Into<Cow<'static, [u8]>>) {
+        self.sender.send(PtyMessage::Input(input.into())).ok();
+    }
+
+    pub(super) fn resize(&self, bounds: TerminalBounds) {
+        if self
+            .sender
+            .send(PtyMessage::Resize(pty_size(bounds)))
+            .is_err()
+        {
+            log::error!("failed to resize pty: writer thread is gone");
+        }
+    }
+
+    pub(super) fn shutdown(&self) {
+        if self.sender.send(PtyMessage::Shutdown).is_err() {
+            log::debug!("pty writer thread already stopped");
+        }
+    }
+}
+
+fn terminal_size(bounds: TerminalBounds) -> TerminalSize {
+    let (rows, cols) = (bounds.num_lines(), bounds.num_columns());
+    TerminalSize {
+        rows,
+        cols,
+        pixel_width: (cols as f32 * f32::from(bounds.cell_width())) as usize,
+        pixel_height: (rows as f32 * f32::from(bounds.line_height())) as usize,
+        dpi: 0,
+    }
+}
+
+fn pty_size(bounds: TerminalBounds) -> PtySize {
+    let size = terminal_size(bounds);
+    PtySize {
+        rows: size.rows as u16,
+        cols: size.cols as u16,
+        pixel_width: size.pixel_width as u16,
+        pixel_height: size.pixel_height as u16,
+    }
+}
+
+pub(super) fn display_only_term_config(
+    scrolling_history: usize,
+    cursor_shape: SettingsCursorShape,
+) -> EngineTermConfig {
+    EngineTermConfig {
+        scrolling_history,
+        cursor_shape,
+        osc52: false,
+    }
+}
+
+pub(super) fn pty_term_config(
+    scrolling_history: usize,
+    cursor_shape: SettingsCursorShape,
+) -> EngineTermConfig {
+    EngineTermConfig {
+        scrolling_history,
+        cursor_shape,
+        osc52: true,
+    }
+}
+
+pub(super) fn set_default_cursor_style(
+    config: &mut EngineTermConfig,
+    cursor_shape: SettingsCursorShape,
+) {
+    config.cursor_shape = cursor_shape;
+}
+
+pub(super) fn apply_config(term: &EngineTermLock, config: &EngineTermConfig) {
+    term.lock().cursor_shape = config.cursor_shape;
+}
+
+pub(super) fn pty_options(
+    shell: Option<(String, Vec<String>)>,
+    working_directory: Option<PathBuf>,
+    env: impl IntoIterator<Item = (String, String)>,
+    // shortcut: portable-pty always quotes Windows arguments its own way; honour
+    // this flag (raw args for cmd.exe) if a Windows shell misparses them.
+    #[cfg(windows)] _escape_args: bool,
+) -> CommandBuilder {
+    let mut command = match shell {
+        Some((program, args)) => {
+            let mut command = CommandBuilder::new(program);
+            command.args(args);
+            command
+        }
+        None => CommandBuilder::new_default_prog(),
+    };
+    // portable-pty falls back to $HOME; Alacritty used the editor's own directory.
+    if let Some(directory) = working_directory.or_else(|| std::env::current_dir().ok()) {
+        command.cwd(directory);
+    }
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    command
+}
+
+pub(super) fn open_pty(
+    mut command: CommandBuilder,
+    bounds: TerminalBounds,
+    window_id: u64,
+) -> io::Result<EnginePty> {
+    let pair = portable_pty::native_pty_system()
+        .openpty(pty_size(bounds))
+        .map_err(io::Error::other)?;
+    command.env("WINDOWID", window_id.to_string());
+    let child = pair
+        .slave
+        .spawn_command(command)
+        .map_err(io::Error::other)?;
+    // The reader only sees EOF once every slave handle is closed.
+    drop(pair.slave);
+    Ok(EnginePty {
+        master: pair.master,
+        child,
+    })
+}
+
+pub(super) fn new_term(
+    config: &EngineTermConfig,
+    bounds: TerminalBounds,
+    events_tx: UnboundedSender<PtyEvent>,
+    alternate_scroll: AlternateScroll,
+    generation: u64,
+) -> Arc<EngineTermLock> {
+    let events = EventSender {
+        sender: events_tx,
+        generation,
+    };
+    let pty_writer = PtyWriter::default();
+    let mut term = wezterm_term::Terminal::new(
+        terminal_size(bounds),
+        Arc::new(WezConfig {
+            scrollback: config.scrolling_history,
+        }),
+        "NewVim",
+        env!("CARGO_PKG_VERSION"),
+        Box::new(AnswerbackWriter(pty_writer.clone())),
+    );
+    term.set_notification_handler(Box::new(events.clone()));
+    if config.osc52 {
+        let clipboard: Arc<dyn Clipboard> = Arc::new(events);
+        term.set_clipboard(&clipboard);
+    }
+
+    Arc::new(Mutex::new(EngineTerm {
+        term,
+        display_offset: 0,
+        selection: None,
+        vi_cursor: None,
+        alternate_scroll: matches!(alternate_scroll, AlternateScroll::On),
+        cursor_shape: config.cursor_shape,
+        pty_writer,
+    }))
+}
+
+/// Starts the PTY reader and writer threads.
+pub(super) fn spawn_event_loop(
+    term: Arc<EngineTermLock>,
+    events_tx: UnboundedSender<PtyEvent>,
+    pty: EnginePty,
+) -> Result<PtySender> {
+    let events = EventSender {
+        sender: events_tx,
+        generation: 0,
+    };
+    let EnginePty { master, mut child } = pty;
+    let mut reader = master
+        .try_clone_reader()
+        .context("failed to clone pty reader")?;
+    let pty_writer = term.lock().pty_writer.clone();
+    *pty_writer.lock() = Some(master.take_writer().context("failed to take pty writer")?);
+
+    std::thread::Builder::new()
+        .name("terminal pty reader".into())
+        .spawn(move || {
+            let mut buffer = vec![0u8; 64 * 1024];
+            loop {
+                match reader.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(count) => {
+                        let blinking_changed = term
+                            .lock()
+                            .advance(|term| term.advance_bytes(&buffer[..count]));
+                        if blinking_changed {
+                            events.send(TerminalBackendEvent::CursorBlinkingChange);
+                        }
+                        events.send(TerminalBackendEvent::Wakeup);
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    // EIO is how a PTY reports that the child side closed.
+                    Err(_) => break,
+                }
+            }
+            // shortcut: waits for EOF, so a background job holding the PTY open
+            // delays the exit event; watch the child separately if that bites.
+            let event = match wait_for_child(&mut child) {
+                Ok(status) => TerminalBackendEvent::ChildExit(status),
+                Err(error) => {
+                    log::error!("failed to wait for terminal child: {error}");
+                    TerminalBackendEvent::Exit
+                }
+            };
+            events.send(event);
+        })
+        .context("failed to spawn pty reader thread")?;
+
+    let (sender, receiver) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("terminal pty writer".into())
+        .spawn(move || {
+            for message in receiver {
+                match message {
+                    PtyMessage::Input(input) => {
+                        if let Some(writer) = pty_writer.lock().as_mut()
+                            && let Err(error) =
+                                writer.write_all(&input).and_then(|()| writer.flush())
+                        {
+                            log::error!("failed to write to pty: {error}");
+                        }
+                    }
+                    PtyMessage::Resize(size) => {
+                        if let Err(error) = master.resize(size) {
+                            log::error!("failed to resize pty: {error}");
+                        }
+                    }
+                    PtyMessage::Shutdown => break,
+                }
+            }
+            // Dropping the writer and master hangs up the child's terminal.
+            pty_writer.lock().take();
+        })
+        .context("failed to spawn pty writer thread")?;
+
+    Ok(PtySender { sender })
+}
+
+#[cfg(unix)]
+fn wait_for_child(child: &mut Box<dyn Child + Send + Sync>) -> io::Result<ExitStatus> {
+    use std::os::unix::process::ExitStatusExt as _;
+    // waitpid keeps the signal number, which portable-pty's ExitStatus drops.
+    let pid = child
+        .process_id()
+        .ok_or_else(|| io::Error::other("child has no pid"))? as libc::pid_t;
+    let mut status = 0;
+    loop {
+        if unsafe { libc::waitpid(pid, &mut status, 0) } != -1 {
+            return Ok(ExitStatus::from_raw(status));
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn wait_for_child(child: &mut Box<dyn Child + Send + Sync>) -> io::Result<ExitStatus> {
+    use std::os::windows::process::ExitStatusExt as _;
+    Ok(ExitStatus::from_raw(child.wait()?.exit_code()))
+}
+
+pub(super) fn resize(term: &mut EngineTerm, bounds: TerminalBounds) {
+    term.term.resize(terminal_size(bounds));
+    term.display_offset = term.display_offset.min(term.history());
+}
+
+pub(super) fn display_offset(term: &EngineTerm) -> usize {
+    term.display_offset.min(term.history())
+}
+
+pub(super) fn history_size(term: &EngineTerm) -> usize {
+    term.history()
+}
+
+pub(super) fn cursor_line(term: &EngineTerm) -> i32 {
+    term.term.cursor_pos().y as i32
+}
+
+pub(super) fn cursor_blinking(term: &EngineTerm) -> bool {
+    matches!(
+        term.term.cursor_pos().shape,
+        WezCursorShape::BlinkingBlock
+            | WezCursorShape::BlinkingUnderline
+            | WezCursorShape::BlinkingBar
+    )
+}
+
+pub(super) fn renderable_cells(term: &EngineTerm) -> RenderableCells {
+    RenderableCells {
+        cells: visible_cells(term).into_iter(),
+    }
+}
+
+fn visible_cells(term: &EngineTerm) -> Vec<IndexedCell> {
+    let columns = term.columns();
+    let top = -(display_offset(term) as i32);
+    let mut cells = Vec::with_capacity(term.rows() * columns);
+    term.with_lines(top..=top + term.bottommost_line(), |rows| {
+        for (line, row) in (top..).zip(rows) {
+            cells.extend(
+                row_cells(row, columns)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(column, cell)| IndexedCell {
+                        point: Point::new(line, column),
+                        cell: Cell { cell },
+                    }),
+            );
+        }
+    });
+    cells
+}
+
+/// Feeds output that doesn't come through the PTY reader into a terminal,
+/// with its own parser so it can't split another stream's escape sequences.
+pub(super) struct OutputParser(Parser);
+
+impl OutputParser {
+    pub(super) fn new() -> Self {
+        Self(Parser::new())
+    }
+
+    pub(super) fn advance(&mut self, term: &mut EngineTerm, bytes: &[u8]) {
+        term.perform(self.0.parse_as_vec(bytes));
+    }
+}
+
+pub(super) fn scroll_display(term: &mut EngineTerm, scroll: Scroll) {
+    let offset = display_offset(term) as i64;
+    let new_offset = match scroll {
+        Scroll::Delta(delta) => offset + delta as i64,
+        Scroll::PageUp => offset + term.rows() as i64,
+        Scroll::PageDown => offset - term.rows() as i64,
+        Scroll::Top => term.history() as i64,
+        Scroll::Bottom => 0,
+    };
+    term.display_offset = new_offset.clamp(0, term.history() as i64) as usize;
+
+    // Clamp the vi cursor to the viewport, like Alacritty.
+    if let Some(vi_cursor) = term.vi_cursor {
+        let top = -(term.display_offset as i32);
+        let mut point = term.from_stable(vi_cursor);
+        point.line = point.line.clamp(top, top + term.bottommost_line());
+        term.vi_cursor = Some(term.to_stable(point));
+        update_selection_to_vi_cursor(term);
+    }
+}
+
+pub(super) fn set_selection(term: &mut EngineTerm, selection: Option<&Selection>) {
+    term.selection = selection.map(|selection| Selection {
+        ty: selection.ty,
+        start: crate::SelectionAnchor {
+            point: term.to_stable(selection.start.point),
+            side: selection.start.side,
+        },
+        end: crate::SelectionAnchor {
+            point: term.to_stable(selection.end.point),
+            side: selection.end.side,
+        },
+        head: term.to_stable(selection.head),
+    });
+}
+
+pub(super) fn update_selection(term: &mut EngineTerm, point: Point, side: SelectionSide) -> bool {
+    let point = term.to_stable(point);
+    match term.selection.as_mut() {
+        Some(selection) => {
+            selection.update(point, side);
+            true
+        }
+        None => false,
+    }
+}
+
+fn selection_range(term: &EngineTerm) -> Option<(SelectionType, SelectionRange)> {
+    let selection = term.selection.as_ref()?;
+    let mut start = selection.start;
+    let mut end = selection.end;
+    start.point = term.from_stable(start.point);
+    end.point = term.from_stable(end.point);
+    if start.point > end.point {
+        std::mem::swap(&mut start, &mut end);
+    }
+    if end.point.line < term.topmost_line() {
+        return None;
+    }
+    start.point = term.clamp(start.point);
+    end.point = term.clamp(end.point);
+    let columns = term.columns();
+
+    let (start, end) = match selection.ty {
+        SelectionType::Simple => {
+            let empty = (start.point == end.point && start.side == end.side)
+                || (start.side == SelectionSide::Right
+                    && end.side == SelectionSide::Left
+                    && start.point.line == end.point.line
+                    && start.point.column + 1 == end.point.column);
+            if empty {
+                return None;
+            }
+            let start_side = start.side;
+            let (mut start, end_side, mut end) = (start.point, end.side, end.point);
+            if end_side == SelectionSide::Left && start != end {
+                if end.column == 0 {
+                    end = Point::new(end.line - 1, columns - 1);
+                } else {
+                    end.column -= 1;
+                }
+            }
+            if start_side == SelectionSide::Right && start != end {
+                start.column += 1;
+                if start.column == columns {
+                    start = Point::new(start.line + 1, 0);
+                }
+            }
+            (start, end)
+        }
+        SelectionType::Semantic => semantic_range(term, start.point, end.point),
+        SelectionType::Lines => (
+            Point::new(term.line_search_left(start.point.line), 0),
+            Point::new(term.line_search_right(end.point.line), columns - 1),
+        ),
+    };
+    Some((
+        selection.ty,
+        SelectionRange {
+            start,
+            end,
+            is_block: false,
+        },
+    ))
+}
+
+fn is_semantic_escape(c: char) -> bool {
+    SEMANTIC_ESCAPE_CHARS.contains(c)
+}
+
+fn semantic_range(term: &EngineTerm, start: Point, end: Point) -> (Point, Point) {
+    let start_line = hyperlinks::LogicalLine::at(term, start.line);
+    let end_line = hyperlinks::LogicalLine::at(term, end.line);
+    let start_index = start_line.cell_index_at(start);
+    let end_index = end_line.cell_index_at(end);
+
+    // A lone escape character selects just itself.
+    if start == end && is_semantic_escape(start_line.cell_char(start_index)) {
+        return (
+            start_line.cells[start_index].point,
+            end_line.cells[end_index].point,
+        );
+    }
+
+    let mut left = start_index;
+    while left > 0 && !is_semantic_escape(start_line.cell_char(left - 1)) {
+        left -= 1;
+    }
+    let mut right = end_index;
+    while right + 1 < end_line.cells.len() && !is_semantic_escape(end_line.cell_char(right + 1)) {
+        right += 1;
+    }
+    let mut end_point = end_line.cells[right].point;
+    // A wide char's spacer belongs to it.
+    if end_line.cell_is_wide(right) {
+        end_point.column += 1;
+    }
+    (start_line.cells[left].point, end_point)
+}
+
+pub(super) fn selection_text(term: &EngineTerm) -> Option<String> {
+    let (ty, range) = selection_range(term)?;
+    let text = bounds_to_string(term, range.start, range.end);
+    Some(match ty {
+        SelectionType::Lines => text + "\n",
+        _ => text,
+    })
+}
+
+/// Text between two points, joining wrapped rows and trimming trailing blanks,
+/// like Alacritty's `bounds_to_string`.
+fn bounds_to_string(term: &EngineTerm, start: Point, end: Point) -> String {
+    let columns = term.columns();
+    let mut text = String::new();
+    term.with_lines(start.line..=end.line, |rows| {
+        for (line, row) in (start.line..).zip(rows) {
+            let cells = row_cells(row, columns);
+            let mut first = if line == start.line { start.column } else { 0 };
+            let last = if line == end.line {
+                end.column
+            } else {
+                columns - 1
+            };
+            if cells
+                .get(first)
+                .is_some_and(|cell| cell.flags & WIDE_CHAR_SPACER != 0)
+            {
+                first -= 1;
+            }
+            let line_length = cells
+                .iter()
+                .rposition(|cell| cell.c != ' ' || cell.extra.is_some())
+                .map_or(0, |index| index + 1)
+                .min(last + 1);
+            for cell in cells.get(first..line_length).into_iter().flatten() {
+                if cell.flags & WIDE_CHAR_SPACER == 0 {
+                    text.push(cell.c);
+                    if let Some(extra) = &cell.extra {
+                        text.extend(&extra.zerowidth);
+                    }
+                }
+            }
+            if last >= columns - 1 && !row.last_cell_was_wrapped() {
+                text.push('\n');
+            }
+        }
+    });
+    text.strip_suffix('\n').map(str::to_owned).unwrap_or(text)
+}
+
+pub(super) fn scroll_to_point(term: &mut EngineTerm, point: Point) {
+    let offset = display_offset(term) as i32;
+    let rows = term.rows() as i32;
+    if point.line < -offset {
+        scroll_display(term, Scroll::Delta(-offset - point.line));
+    } else if point.line >= rows - offset {
+        scroll_display(term, Scroll::Delta(rows - offset - point.line - 1));
+    }
+}
+
+pub(super) fn vi_goto_point(term: &mut EngineTerm, point: Point) {
+    scroll_to_point(term, point);
+    if term.vi_cursor.is_some() {
+        term.vi_cursor = Some(term.to_stable(point));
+        update_selection_to_vi_cursor(term);
+    }
+}
+
+pub(super) fn toggle_vi_mode(term: &mut EngineTerm) {
+    if term.vi_cursor.take().is_some() {
+        return;
+    }
+    let offset = display_offset(term) as i32;
+    let cursor = term.term.cursor_pos();
+    let point = if cursor.y as i32 > term.bottommost_line() - offset {
+        // The terminal cursor is scrolled out of view: start at the top-left.
+        Point::new(-offset, 0)
+    } else {
+        Point::new(cursor.y as i32, cursor.x.min(term.columns() - 1))
+    };
+    term.vi_cursor = Some(term.to_stable(point));
+}
+
+pub(super) fn vi_motion(term: &mut EngineTerm, motion: ViMotion) {
+    let Some(vi_cursor) = term.vi_cursor else {
+        return;
+    };
+    let point = term.clamp(term.from_stable(vi_cursor));
+    let cells = term.row_cells(point.line);
+    let occupied = |cell: &EngineCell| cell.c != ' ' && cell.flags & WIDE_CHAR_SPACER == 0;
+    let first_occupied = cells.iter().position(occupied).unwrap_or(0);
+    let last_occupied = cells.iter().rposition(occupied).unwrap_or(0);
+    let top = -(display_offset(term) as i32);
+    let is_blank_line = |line: i32| term.row_cells(line).iter().all(|cell| cell.c == ' ');
+
+    let new_point = match motion {
+        ViMotion::Up => Point::new(point.line - 1, point.column),
+        ViMotion::Down => Point::new(point.line + 1, point.column),
+        ViMotion::Left => Point::new(point.line, point.column.saturating_sub(1)),
+        ViMotion::Right => Point::new(point.line, point.column + 1),
+        ViMotion::First => Point::new(point.line, 0),
+        ViMotion::Last => Point::new(point.line, last_occupied),
+        ViMotion::FirstOccupied => Point::new(point.line, first_occupied),
+        ViMotion::High => Point::new(top, 0),
+        ViMotion::Middle => Point::new(top + term.bottommost_line() / 2, 0),
+        ViMotion::Low => Point::new(top + term.bottommost_line(), 0),
+        // shortcut: word motions stay on the current row and split on whitespace;
+        // port Alacritty's semantic, line-crossing motions in job 0064 item 2.
+        ViMotion::WordRight => {
+            let mut column = point.column;
+            while column < cells.len() && occupied(&cells[column]) {
+                column += 1;
+            }
+            while column < cells.len() && !occupied(&cells[column]) {
+                column += 1;
+            }
+            Point::new(point.line, column.min(last_occupied.max(point.column)))
+        }
+        ViMotion::WordRightEnd => {
+            let mut column = point.column + 1;
+            while column < cells.len() && !occupied(&cells[column]) {
+                column += 1;
+            }
+            while column + 1 < cells.len() && occupied(&cells[column + 1]) {
+                column += 1;
+            }
+            Point::new(point.line, column)
+        }
+        ViMotion::WordLeft => {
+            let mut column = point.column;
+            while column > 0 && !occupied(&cells[column - 1]) {
+                column -= 1;
+            }
+            while column > 0 && occupied(&cells[column - 1]) {
+                column -= 1;
+            }
+            Point::new(point.line, column)
+        }
+        // shortcut: no bracket matching yet (job 0064 item 2).
+        ViMotion::Bracket => point,
+        ViMotion::ParagraphUp => {
+            let mut line = point.line - 1;
+            while line > term.topmost_line() && !is_blank_line(line) {
+                line -= 1;
+            }
+            Point::new(line, 0)
+        }
+        ViMotion::ParagraphDown => {
+            let mut line = point.line + 1;
+            while line < term.bottommost_line() && !is_blank_line(line) {
+                line += 1;
+            }
+            Point::new(line, 0)
+        }
+    };
+    let new_point = term.clamp(new_point);
+    term.vi_cursor = Some(term.to_stable(new_point));
+    scroll_to_point(term, new_point);
+    update_selection_to_vi_cursor(term);
+}
+
+pub(super) fn update_vi_cursor_for_scroll(term: &mut EngineTerm, scroll: Scroll) {
+    let Some(vi_cursor) = term.vi_cursor else {
+        return;
+    };
+    let point = term.from_stable(vi_cursor);
+    let line = match scroll {
+        Scroll::Delta(delta) => point.line - delta,
+        Scroll::PageUp => point.line - term.rows() as i32,
+        Scroll::PageDown => point.line + term.rows() as i32,
+        Scroll::Top => term.topmost_line(),
+        Scroll::Bottom => term.bottommost_line(),
+    };
+    let line = line.clamp(term.topmost_line(), term.bottommost_line());
+    let column = match scroll {
+        Scroll::Top | Scroll::Bottom => 0,
+        _ => term
+            .row_cells(line)
+            .iter()
+            .position(|cell| cell.c != ' ')
+            .unwrap_or(0),
+    };
+    term.vi_cursor = Some(term.to_stable(Point::new(line, column)));
+}
+
+pub(super) fn update_selection_to_vi_cursor(term: &mut EngineTerm) -> Option<Point> {
+    let vi_cursor = term.vi_cursor?;
+    term.selection
+        .as_mut()?
+        .update(vi_cursor, SelectionSide::Right);
+    Some(term.from_stable(vi_cursor))
+}
+
+fn engine_cursor_shape(shape: SettingsCursorShape) -> CursorShape {
+    CursorShape::from(shape)
+}
+
+fn cursor(term: &EngineTerm) -> Cursor {
+    if let Some(vi_cursor) = term.vi_cursor {
+        return Cursor {
+            shape: engine_cursor_shape(term.cursor_shape),
+            point: term.from_stable(vi_cursor),
+        };
+    }
+    let position = term.term.cursor_pos();
+    let shape = if position.visibility == CursorVisibility::Hidden {
+        CursorShape::Hidden
+    } else {
+        match position.shape {
+            WezCursorShape::Default => engine_cursor_shape(term.cursor_shape),
+            WezCursorShape::BlinkingBlock | WezCursorShape::SteadyBlock => CursorShape::Block,
+            WezCursorShape::BlinkingUnderline | WezCursorShape::SteadyUnderline => {
+                CursorShape::Underline
+            }
+            WezCursorShape::BlinkingBar | WezCursorShape::SteadyBar => CursorShape::Bar,
+        }
+    };
+    Cursor {
+        shape,
+        point: Point::new(position.y as i32, position.x.min(term.columns() - 1)),
+    }
+}
+
+pub(super) fn clear_saved_screen(term: &mut EngineTerm) {
+    // Scroll the cursor's line to the top, drop everything above and below it.
+    let cursor_row = term.term.cursor_pos().y.max(0);
+    let mut sequence = String::new();
+    if cursor_row > 0 {
+        sequence.push_str(&format!("\x1b[{cursor_row}S\x1b[{cursor_row}A"));
+    }
+    if term.rows() > 1 {
+        sequence.push_str("\x1b7\x1b[2;1H\x1b[J\x1b8");
+    }
+    term.perform(Parser::new().parse_as_vec(sequence.as_bytes()));
+    term.term.erase_scrollback();
+    term.display_offset = 0;
+}
+
+pub(super) fn used_lines(term: &EngineTerm) -> usize {
+    if term.term.is_alt_screen_active() {
+        return total_lines(term);
+    }
+    let cursor_line = cursor_line(term).max(0);
+    let last_occupied_line = (cursor_line + 1..term.rows() as i32)
+        .rev()
+        .find(|&line| {
+            term.row_cells(line)
+                .iter()
+                .any(|cell| *cell != EngineCell::default())
+        })
+        .unwrap_or(cursor_line);
+    term.history() + last_occupied_line as usize + 1
+}
+
+fn adjusted_last_hovered_word(
+    term: &EngineTerm,
+    last_content: &Content,
+) -> (Option<HoveredWord>, GridLinesChange) {
+    let grid_size_changed =
+        term.columns() != last_content.columns || term.rows() != last_content.screen_lines;
+
+    let Some(total_lines_delta) = total_lines(term).checked_signed_diff(last_content.total_lines)
+    else {
+        return (None, GridLinesChange::Unchanged);
+    };
+
+    let Some(display_offset_delta) =
+        display_offset(term).checked_signed_diff(last_content.display_offset)
+    else {
+        return (None, GridLinesChange::Unchanged);
+    };
+
+    let grid_visible_lines_changed = total_lines_delta != display_offset_delta;
+
+    let grid_lines_change = if grid_size_changed || grid_visible_lines_changed {
+        GridLinesChange::Changed
+    } else {
+        GridLinesChange::Unchanged
+    };
+
+    let hovered_word = if let Some(last_hovered_word) = last_content.last_hovered_word.as_ref()
+        && grid_lines_change == GridLinesChange::Unchanged
+    {
+        if total_lines_delta == 0 {
+            // Viewport and content are the same, we can reuse existing match
+            Some(last_hovered_word.clone())
+        } else {
+            // Content is changed, but viewport is shifted the same, reuse
+            // the match, but need to shift the match lines by the same amount.
+            let mut adjusted_hovered_word = last_hovered_word.clone();
+            adjusted_hovered_word.word_match = Range::new(
+                Point::new(
+                    last_hovered_word.word_match.start().line - display_offset_delta as i32,
+                    last_hovered_word.word_match.start().column,
+                ),
+                Point::new(
+                    last_hovered_word.word_match.end().line - display_offset_delta as i32,
+                    last_hovered_word.word_match.end().column,
+                ),
+            );
+
+            Some(adjusted_hovered_word)
+        }
+    } else {
+        None
+    };
+
+    (hovered_word, grid_lines_change)
+}
+
+pub(super) fn make_content(term: &EngineTerm, last_content: &Content) -> Content {
+    let cells = visible_cells(term);
+    let display_offset = display_offset(term);
+    let selection = selection_range(term).map(|(_, range)| range);
+    let selection_text = selection.and_then(|_| selection_text(term));
+    let (last_hovered_word, grid_lines_change) = adjusted_last_hovered_word(term, last_content);
+    let cursor = cursor(term);
+    let cursor_char = term
+        .row_cells(cursor.point.line)
+        .get(cursor.point.column)
+        .map_or(' ', |cell| cell.c);
+
+    let bottom_line = term.bottommost_line() - display_offset as i32;
+    let bottom_row_occupied = cursor.point.line >= bottom_line
+        || cells
+            .iter()
+            .rev()
+            .take_while(|cell| cell.point.line >= bottom_line)
+            .any(|cell| cell.cell.character() != ' ');
+
+    Content {
+        cells,
+        mode: term.modes(),
+        total_lines: total_lines(term),
+        display_offset,
+        columns: term.columns(),
+        screen_lines: term.rows(),
+        selection_text,
+        selection,
+        cursor,
+        cursor_char,
+        terminal_bounds: last_content.terminal_bounds,
+        last_hovered_word,
+        grid_lines_change,
+        scrolled_to_top: display_offset == term.history(),
+        scrolled_to_bottom: display_offset == 0,
+        bottom_row_occupied,
+    }
+}
+
+pub(super) fn content_text(term: &EngineTerm) -> String {
+    let range = full_content_range(term);
+    bounds_to_string(term, range.start(), range.end())
+}
+
+pub(super) fn total_lines(term: &EngineTerm) -> usize {
+    term.term.screen().scrollback_rows()
+}
+
+pub(super) fn screen_lines(term: &EngineTerm) -> usize {
+    term.rows()
+}
+
+pub(super) fn full_content_range(term: &EngineTerm) -> Range {
+    Range::new(
+        Point::new(term.topmost_line(), 0),
+        Point::new(term.bottommost_line(), term.columns() - 1),
+    )
+}
+
+pub(super) fn last_non_empty_lines(term: &EngineTerm, line_count: usize) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut current_line = term.bottommost_line();
+    while current_line >= term.topmost_line() && lines.len() < line_count {
+        let start = term.line_search_left(current_line);
+        let text = bounds_to_string(
+            term,
+            Point::new(start, 0),
+            Point::new(current_line, term.columns() - 1),
+        );
+        let trimmed = text.trim_end();
+        if !trimmed.is_empty() {
+            lines.push(trimmed.to_string());
+        }
+        current_line = start - 1;
+    }
+    lines.reverse();
+    lines
+}
+
+pub(super) fn find_from_terminal_point(
+    term: &EngineTerm,
+    point: Point,
+    regex_searches: &mut RegexSearches,
+    path_style: PathStyle,
+) -> Option<HyperlinkMatch> {
+    hyperlinks::find_from_grid_point(term, term.clamp(point), regex_searches, path_style)
+}
+
+/// Appends a task summary after the terminal's output, once the PTY is gone.
+pub(super) fn append_text_to_term(term: &mut EngineTerm, text_lines: &[&str]) {
+    let mut text = String::from("\r\n");
+    for line in text_lines {
+        text.extend(line.chars().filter(|c| !c.is_control()));
+        text.push_str("\r\n");
+    }
+    term.perform(Parser::new().parse_as_vec(text.as_bytes()));
+}
+
+pub(super) fn search_matches(term: &EngineTerm, searcher: Search) -> Vec<Range> {
+    let mut matches = Vec::new();
+    hyperlinks::LogicalLine::for_each(term, term.topmost_line()..=term.bottommost_line(), |line| {
+        for found in searcher.search.find_iter(&line.text) {
+            if !found.is_empty() {
+                matches.push(line.range(found.range()));
+            }
+        }
+    });
+    matches
+}
+
+impl Search {
+    /// Smart case, like Alacritty: an uppercase letter makes the search case sensitive.
+    pub fn new(search: &str) -> Option<Self> {
+        let search = RegexBuilder::new(search)
+            .case_insensitive(!search.chars().any(char::is_uppercase))
+            .build()
+            .ok()?;
+        Some(Self { search })
+    }
+}
+
+impl Hyperlink {
+    pub fn new<T: ToString>(id: Option<T>, uri: String) -> Self {
+        Self {
+            data: HyperlinkData::Owned {
+                id: id.map(|id| Arc::from(id.to_string())),
+                uri: Arc::from(uri),
+            },
+        }
+    }
+
+    pub fn id(&self) -> Option<&str> {
+        match &self.data {
+            HyperlinkData::Engine(hyperlink) => hyperlink.params().get("id").map(String::as_str),
+            HyperlinkData::Owned { id, .. } => id.as_deref(),
+        }
+    }
+
+    pub fn uri(&self) -> &str {
+        match &self.data {
+            HyperlinkData::Engine(hyperlink) => hyperlink.uri(),
+            HyperlinkData::Owned { uri, .. } => uri,
+        }
+    }
+
+    fn from_engine(hyperlink: EngineHyperlink) -> Self {
+        Self {
+            data: HyperlinkData::Engine(hyperlink),
+        }
+    }
+}
+
+impl Cell {
+    #[inline]
+    pub fn character(&self) -> char {
+        self.cell.c
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_character(&mut self, character: char) {
+        self.cell.c = character;
+    }
+
+    #[inline]
+    pub fn foreground(&self) -> Color {
+        self.cell.fg
+    }
+
+    #[inline]
+    pub fn background(&self) -> Color {
+        self.cell.bg
+    }
+
+    #[inline]
+    pub fn zerowidth(&self) -> Option<&[char]> {
+        self.cell
+            .extra
+            .as_ref()
+            .map(|extra| extra.zerowidth.as_slice())
+            .filter(|zerowidth| !zerowidth.is_empty())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn push_zerowidth(&mut self, character: char) {
+        Arc::make_mut(self.cell.extra.get_or_insert_with(Default::default))
+            .zerowidth
+            .push(character);
+    }
+
+    #[inline]
+    pub fn hyperlink(&self) -> Option<Hyperlink> {
+        self.cell.extra.as_ref()?.hyperlink.clone()
+    }
+
+    #[inline]
+    pub fn is_inverse(&self) -> bool {
+        self.cell.flags & INVERSE != 0
+    }
+
+    #[inline]
+    pub fn is_wide_char_spacer(&self) -> bool {
+        self.cell.flags & WIDE_CHAR_SPACER != 0
+    }
+
+    #[inline]
+    pub fn is_dim(&self) -> bool {
+        self.cell.flags & DIM != 0
+    }
+
+    #[inline]
+    pub fn has_underline(&self) -> bool {
+        self.cell.flags & (UNDERLINE | UNDERCURL) != 0
+    }
+
+    #[inline]
+    pub fn has_undercurl(&self) -> bool {
+        self.cell.flags & UNDERCURL != 0
+    }
+
+    #[inline]
+    pub fn has_strikeout(&self) -> bool {
+        self.cell.flags & STRIKEOUT != 0
+    }
+
+    #[inline]
+    pub fn is_bold(&self) -> bool {
+        self.cell.flags & BOLD != 0
+    }
+
+    #[inline]
+    pub fn is_italic(&self) -> bool {
+        self.cell.flags & ITALIC != 0
+    }
+
+    #[inline]
+    pub fn has_visible_style_modifier(&self) -> bool {
+        self.cell.flags & (UNDERLINE | UNDERCURL | INVERSE | STRIKEOUT) != 0
+    }
+}
+
+impl Iterator for RenderableCells {
+    type Item = IndexedCell;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        self.cells.next()
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.cells.size_hint()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_term(columns: usize, lines: usize) -> Arc<EngineTermLock> {
+        let (events_tx, _events_rx) = futures::channel::mpsc::unbounded();
+        let bounds = TerminalBounds::new(
+            gpui::px(10.),
+            gpui::px(10.),
+            gpui::bounds(
+                gpui::point(gpui::px(0.), gpui::px(0.)),
+                gpui::size(gpui::px(columns as f32 * 10.), gpui::px(lines as f32 * 10.)),
+            ),
+        );
+        new_term(
+            &pty_term_config(100, SettingsCursorShape::default()),
+            bounds,
+            events_tx,
+            AlternateScroll::On,
+            0,
+        )
+    }
+
+    fn feed(term: &Arc<EngineTermLock>, bytes: &str) {
+        OutputParser::new().advance(&mut term.lock(), bytes.as_bytes());
+    }
+
+    #[test]
+    fn engine_hyperlink_keeps_engine_storage() {
+        let hyperlink = Hyperlink::from_engine(Arc::new(WezHyperlink::new_with_id(
+            "https://example.com",
+            "id",
+        )));
+
+        assert!(matches!(&hyperlink.data, HyperlinkData::Engine(_)));
+        assert_eq!(hyperlink.id(), Some("id"));
+        assert_eq!(hyperlink.uri(), "https://example.com");
+    }
+
+    #[test]
+    fn cell_clone_shares_extra_storage() {
+        let mut cell = Cell::default();
+        cell.push_zerowidth('a');
+        let converted = cell.clone();
+
+        match (&cell.cell.extra, &converted.cell.extra) {
+            (Some(extra), Some(converted_extra)) => assert!(Arc::ptr_eq(extra, converted_extra)),
+            _ => panic!("expected extra storage on both cells"),
+        }
+    }
+
+    #[test]
+    fn engine_reports_modes_set_by_escapes() {
+        let term = test_term(20, 5);
+        feed(
+            &term,
+            "\x1b[?1h\x1b[?2004h\x1b[?1002h\x1b[?1006h\x1b[?1049h",
+        );
+        let modes = term.lock().modes();
+        assert!(modes.contains(Modes::APP_CURSOR));
+        assert!(modes.contains(Modes::BRACKETED_PASTE));
+        assert!(modes.contains(Modes::ALT_SCREEN));
+        assert!(modes.contains(Modes::MOUSE_DRAG));
+        assert!(modes.intersects(Modes::MOUSE_MODE));
+        assert!(modes.contains(Modes::SGR_MOUSE));
+        assert!(!modes.contains(Modes::MOUSE_REPORT_CLICK));
+        assert!(!modes.contains(Modes::VI));
+    }
+
+    #[test]
+    fn colours_and_attributes_reach_cells() {
+        let term = test_term(20, 5);
+        feed(&term, "\x1b[1;31mR\x1b[0;38;2;1;2;3;4mT\x1b[0;38;5;200mI");
+        let term = term.lock();
+        let cells = term.row_cells(0);
+        assert_eq!(cells[0].fg, Color::Named(NamedColor::Red));
+        assert!(cells[0].flags & BOLD != 0);
+        assert_eq!(cells[1].fg, Color::Spec(Rgb { r: 1, g: 2, b: 3 }));
+        assert!(cells[1].flags & UNDERLINE != 0);
+        assert_eq!(cells[2].fg, Color::Indexed(200));
+        assert_eq!(cells[3].bg, Color::Named(NamedColor::Background));
+    }
+
+    #[test]
+    fn scrollback_and_display_offset() {
+        let term = test_term(10, 3);
+        feed(&term, "1\r\n2\r\n3\r\n4\r\n5");
+        let mut term = term.lock();
+        assert_eq!(history_size(&term), 2);
+        assert_eq!(content_text(&term), "1\n2\n3\n4\n5");
+        scroll_display(&mut term, Scroll::Top);
+        assert_eq!(display_offset(&term), 2);
+        let content = make_content(&term, &Content::default());
+        assert_eq!(content.cells[0].point, Point::new(-2, 0));
+        assert_eq!(content.cells[0].character(), '1');
+
+        // New output keeps a scrolled viewport on the same text.
+        term.perform(Parser::new().parse_as_vec(b"\r\n6"));
+        assert_eq!(display_offset(&term), 3);
+    }
+
+    #[test]
+    fn wide_chars_get_spacers_and_wrapped_rows_join() {
+        let term = test_term(4, 3);
+        feed(&term, "例ab cd");
+        let term = term.lock();
+        let cells = term.row_cells(0);
+        assert_eq!(cells[0].c, '例');
+        assert!(cells[1].flags & WIDE_CHAR_SPACER != 0);
+        assert!(term.is_wrapped(0));
+        assert_eq!(content_text(&term).trim_end(), "例ab cd");
+    }
+
+    #[test]
+    fn semantic_selection_stops_at_tree_branch() {
+        let term = test_term(30, 3);
+        feed(&term, "└─zms-demo.target");
+        let mut term = term.lock();
+        let selection = Selection::new(
+            SelectionType::Semantic,
+            Point::new(0, 2),
+            SelectionSide::Left,
+        );
+        set_selection(&mut term, Some(&selection));
+
+        assert_eq!(selection_text(&term).as_deref(), Some("zms-demo.target"));
+    }
+
+    #[test]
+    fn simple_and_line_selection_text() {
+        let term = test_term(10, 3);
+        feed(&term, "hello\r\nworld");
+        let mut term = term.lock();
+        let selection = Selection::simple_range(Range::new(Point::new(0, 1), Point::new(1, 2)));
+        set_selection(&mut term, Some(&selection));
+        assert_eq!(selection_text(&term).as_deref(), Some("ello\nwor"));
+
+        let selection = Selection::new(SelectionType::Lines, Point::new(1, 3), SelectionSide::Left);
+        set_selection(&mut term, Some(&selection));
+        assert_eq!(selection_text(&term).as_deref(), Some("world\n"));
+
+        // Selections follow their text as output scrolls it.
+        term.perform(Parser::new().parse_as_vec(b"\r\n\r\n"));
+        assert_eq!(selection_text(&term).as_deref(), Some("world\n"));
+    }
+
+    #[test]
+    fn search_finds_matches_across_wrapped_rows() {
+        let term = test_term(4, 3);
+        feed(&term, "xxfoobar");
+        let term = term.lock();
+        let matches = search_matches(&term, Search::new("foobar").unwrap());
+        assert_eq!(
+            matches,
+            vec![Range::new(Point::new(0, 2), Point::new(1, 3))]
+        );
+    }
+}
