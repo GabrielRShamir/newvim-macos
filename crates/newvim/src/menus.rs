@@ -24,7 +24,13 @@ actions!(
     ]
 );
 
+const REPOSITORY_URL: &str = "https://github.com/GabrielRShamir/newvim-macos";
+
 pub fn init(version: &'static str, cx: &mut App) {
+    cx.on_action(|_: &zed_actions::OpenDocs, cx| cx.open_url(&format!("{REPOSITORY_URL}#readme")));
+    cx.on_action(|_: &zed_actions::feedback::FileBugReport, cx| {
+        cx.open_url(&format!("{REPOSITORY_URL}/issues/new"))
+    });
     // Ask about unsaved files first; a cancelled prompt keeps the app open.
     cx.on_action(|_: &zed_actions::Quit, cx| {
         cx.spawn(async move |cx| {
@@ -222,6 +228,9 @@ fn menus() -> Vec<Menu> {
             #[cfg(feature = "playground")]
             MenuItem::action("Key Binding Playground", newvim_playground::KeyPlayground),
             MenuItem::action("Show Default Key Bindings", zed_actions::OpenDefaultKeymap),
+            MenuItem::separator(),
+            MenuItem::action("Documentation", zed_actions::OpenDocs),
+            MenuItem::action("Report a Bug", zed_actions::feedback::FileBugReport),
         ]),
     ]
 }

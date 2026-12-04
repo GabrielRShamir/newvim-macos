@@ -31,6 +31,11 @@ use workspace::{AppState, OpenOptions, Workspace};
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Opens the settings window at a `newvim://settings/<key>` link's key.
+fn open_setting(path: String) -> Box<dyn gpui::Action> {
+    Box::new(zed_actions::OpenSettingsAt { path, target: None })
+}
+
 actions!(
     newvim,
     [
@@ -191,12 +196,24 @@ fn main() {
         })
         .detach();
 
+        let mut setting_links = Vec::new();
         while let Ok(urls) = finder_rx.try_recv() {
+            setting_links.extend(startup::setting_links(&urls));
             paths.extend(startup::file_paths(urls));
         }
         let open = startup::open(paths, app_state.clone(), cx);
         cx.spawn(async move |cx| {
             while let Some(urls) = finder_rx.next().await {
+                for path in startup::setting_links(&urls) {
+                    cx.update(|cx| {
+                        let window = cx.active_window().or_else(|| cx.windows().first().copied());
+                        window.map(|window| {
+                            window.update(cx, |_, window, cx| {
+                                window.dispatch_action(open_setting(path), cx)
+                            })
+                        })
+                    });
+                }
                 let paths = startup::file_paths(urls);
                 if paths.is_empty() {
                     continue;
@@ -220,14 +237,16 @@ fn main() {
             else {
                 return;
             };
-            for name in startup_actions {
-                let action = match cx.update(|cx| cx.build_action(&name, None)) {
-                    Ok(action) => action,
-                    Err(error) => {
-                        log::error!("--action {name}: {error}");
-                        continue;
-                    }
-                };
+            let actions = startup_actions
+                .into_iter()
+                .filter_map(|name| {
+                    cx.update(|cx| cx.build_action(&name, None))
+                        .inspect_err(|error| log::error!("--action {name}: {error}"))
+                        .ok()
+                })
+                .chain(setting_links.into_iter().map(open_setting))
+                .collect::<Vec<_>>();
+            for action in actions {
                 // An action is routed through the focused element of the last drawn frame,
                 // so wait (at most 2 s) until a frame that can route it has been drawn.
                 for _ in 0..40 {

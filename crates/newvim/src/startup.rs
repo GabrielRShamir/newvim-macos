@@ -61,6 +61,18 @@ pub fn file_paths(urls: Vec<String>) -> Vec<PathBuf> {
         .collect()
 }
 
+/// The setting keys in `newvim://settings/<key>` links, e.g. `theme.mode`.
+pub fn setting_links(urls: &[String]) -> Vec<String> {
+    urls.iter()
+        .filter_map(|url| {
+            let url = url::Url::parse(url).ok()?;
+            let key = url.path().trim_start_matches('/');
+            (url.scheme() == "newvim" && url.host_str() == Some("settings") && !key.is_empty())
+                .then(|| key.to_string())
+        })
+        .collect()
+}
+
 #[derive(Debug, PartialEq)]
 enum Restore {
     LastSession(String),
@@ -155,6 +167,19 @@ mod tests {
                 PathBuf::from("/Users/me/project/"),
             ]
         );
+    }
+
+    #[test]
+    fn setting_links_become_setting_keys() {
+        let urls = [
+            "newvim://settings/theme.mode",
+            "newvim://settings/",
+            "newvim://schemas/settings",
+            "zed://settings/theme.mode",
+            "file:///Users/me/a.md",
+        ]
+        .map(String::from);
+        assert_eq!(setting_links(&urls), ["theme.mode"]);
     }
 
     #[test]
