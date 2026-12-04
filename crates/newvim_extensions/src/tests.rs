@@ -340,10 +340,18 @@ fn broken_extensions_are_reported_and_the_scan_goes_on() {
 
 #[cfg(unix)]
 #[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test may block briefly on mkfifo"
+)]
 fn a_pipe_in_place_of_the_manifest_is_reported_not_read() {
     let root = TempDir::new().unwrap();
     let dir = root.path().join("pipe");
     std::fs::create_dir_all(&dir).unwrap();
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a synchronous test may block on a short mkfifo"
+    )]
     let made = std::process::Command::new("mkfifo")
         .arg(dir.join(MANIFEST))
         .status()

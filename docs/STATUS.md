@@ -61,7 +61,7 @@ already ancestors.
 | #3 | Project file tree with directory folding and keyboard navigation | Uses the project's existing hidden and ignored file settings. |
 | #4 | Terminal panel and terminal tabs | The shell opens in the project directory. Use View > Terminal or Ctrl+backtick. |
 | #5 | Image tabs, Markdown preview, and PDF handoff | Use View > Markdown Preview. Local PDFs open in the system reader from the file tab. |
-| #6 | Project title, file outline, project symbols, tab switcher, diagnostics and Git reports | Symbols and diagnostics use available language servers. Git status and diff are read-only snapshots. |
+| #6 | Project title, file outline, project symbols, tab switcher, diagnostics and Git reports | [Access and shortcuts](workspace-tools.md). Symbols and diagnostics use available language servers. Git status and diff are read-only snapshots. |
 | #7 | NewVim names, links, actions (`newvim::`), project folder (`.newvim`), terminal (`TERM_PROGRAM=newvim`) and task variables (`NEWVIM_*`) | Saved `zed::` bindings, `"Zed"` base keymap, `ZED_*` task variables and `ZED_TERM` still work. `.zed` project folders are no longer read. Settings copy the setting path; no `newvim://` handler yet. |
 | #8 | Settings opens on Essentials | Full settings remain searchable. |
 | #9 | Installed extensions and native folder install | The catalog is local. Extensions contain data, and WASM grammars still require the opt-in feature. |
