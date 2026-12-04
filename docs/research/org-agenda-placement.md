@@ -61,6 +61,7 @@ the first save. Either "always visible" option needs the agenda to rescan when a
   price of a narrow layout and new settings in a vendored crate.
 - Neither choice conflicts with an accepted decision (D001, D006, D007, D030).
 
-## 6. Question for the owner
+## 6. Outcome
 
-Asked on the board: which placement to build after live refresh. See job 0056.
+The owner chose a side split with live refresh (question 0075, decision D043).
+Built in job 0056.

@@ -6,14 +6,14 @@ use std::path::PathBuf;
 use editor::Editor;
 use gpui::{
     App, AppContext as _, Context, Entity, EventEmitter, FocusHandle, Focusable, SharedString,
-    Task, TaskExt as _, WeakEntity, Window, actions,
+    Subscription, Task, TaskExt as _, WeakEntity, Window, actions,
 };
 use language::Point;
 use newvim_org::{AgendaKind, Date};
 use project::Project;
 use ui::prelude::*;
 use workspace::{
-    OpenOptions, Workspace,
+    OpenOptions, SplitDirection, Workspace,
     item::{Item, ItemEvent},
 };
 
@@ -36,7 +36,12 @@ pub(crate) fn init(cx: &mut App) {
             }
             let (handle, project) = (cx.entity().downgrade(), workspace.project().clone());
             let page = cx.new(|cx| AgendaPage::new(handle, project, cx));
-            workspace.add_item_to_active_pane(Box::new(page), None, true, window, cx);
+            // Beside the editor, like Emacs's default; an empty window just shows it.
+            if workspace.active_pane().read(cx).items_len() == 0 {
+                workspace.add_item_to_active_pane(Box::new(page), None, true, window, cx);
+            } else {
+                workspace.split_item(SplitDirection::Right, Box::new(page), window, cx);
+            }
         });
     })
     .detach();
@@ -122,6 +127,7 @@ pub struct AgendaPage {
     /// `None` while the files are being read.
     rows: Option<Vec<Row>>,
     _scan: Task<()>,
+    _rescan_on_change: Subscription,
 }
 
 impl AgendaPage {
@@ -130,19 +136,29 @@ impl AgendaPage {
         project: Entity<Project>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let rescan_on_change = cx.subscribe(&project, |page, _, event, cx| {
+            if let project::Event::WorktreeUpdatedEntries(_, changes) = event
+                && changes
+                    .iter()
+                    .any(|(path, _, _)| path.extension() == Some("org"))
+            {
+                page.scan(cx);
+            }
+        });
         let mut page = Self {
             focus_handle: cx.focus_handle(),
             workspace,
             project,
             rows: None,
             _scan: Task::ready(()),
+            _rescan_on_change: rescan_on_change,
         };
         page.scan(cx);
         page
     }
 
-    // shortcut: reads files from disk when opened or refreshed; unsaved edits and later
-    // changes are not seen. Watch the worktrees if the agenda should stay live.
+    // shortcut: reads files from disk, again whenever an .org file changes on disk;
+    // unsaved edits are not seen. Read open buffers if the agenda should show them.
     fn scan(&mut self, cx: &mut Context<Self>) {
         let project = self.project.read(cx);
         let fs = project.fs().clone();
@@ -187,12 +203,32 @@ impl AgendaPage {
             .collect()
     }
 
-    fn open(&mut self, path: PathBuf, line: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open(
+        &mut self,
+        path: PathBuf,
+        line: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(workspace) = self.workspace.upgrade() else {
             return;
         };
+        let page = cx.entity();
+        let project_path = self.project.read(cx).find_project_path(&path, cx);
         let opened = workspace.update(cx, |workspace, cx| {
-            workspace.open_abs_path(path, OpenOptions::default(), window, cx)
+            // Open in the editor beside the agenda, so the agenda stays on screen.
+            let own_pane = workspace.pane_for(&page);
+            let other_pane = workspace
+                .panes()
+                .iter()
+                .find(|pane| Some(*pane) != own_pane.as_ref())
+                .map(|pane| pane.downgrade());
+            match project_path {
+                Some(project_path) => {
+                    workspace.open_path(project_path, other_pane, true, window, cx)
+                }
+                None => workspace.open_abs_path(path, OpenOptions::default(), window, cx),
+            }
         });
         cx.spawn_in(window, async move |_, cx| {
             if let Some(editor) = opened.await?.downcast::<Editor>() {
