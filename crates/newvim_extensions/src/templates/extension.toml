@@ -1,0 +1,8 @@
+# NewVim reads this file and the folders next to it: themes/, icon_themes/, languages/,
+# snippets/, keymaps/ and tasks.json.
+id = "{{id}}"
+name = "{{title}}"
+version = "0.1.0"
+schema_version = 1
+authors = []
+description = "{{title}}, a NewVim extension."

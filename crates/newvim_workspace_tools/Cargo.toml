@@ -1,0 +1,34 @@
+[package]
+name = "newvim_workspace_tools"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-or-later"
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+settings.workspace = true
+diagnostics.workspace = true
+editor.workspace = true
+git.workspace = true
+gpui.workspace = true
+language.workspace = true
+newvim_module.workspace = true
+outline.workspace = true
+platform_title_bar.workspace = true
+project.workspace = true
+project_symbols.workspace = true
+tab_switcher.workspace = true
+ui.workspace = true
+workspace.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+project = { workspace = true, features = ["test-support"] }
+serde_json.workspace = true
+theme = { workspace = true, features = ["test-support"] }
+theme_settings.workspace = true
+workspace = { workspace = true, features = ["test-support"] }

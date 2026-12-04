@@ -1,0 +1,28 @@
+// NewVim settings.
+//
+// This is the only settings file. Save it and the change applies at once: there is
+// nothing to restart and no scripting language to learn. Remove a line to go back to
+// its default.
+//
+// - Every setting, with its default: menu NewVim > Show Default Settings.
+// - The same settings as a searchable window: menu NewVim > Settings… (cmd-, / ctrl-,).
+// - Key bindings live next to this file in keymap.json: menu NewVim > Key Bindings….
+// - Coming from Vim, Neovim or Emacs? Menu NewVim > Import Vim or Emacs Config….
+{
+  // How the editor feels. Change it any time: menu NewVim > Editing Style….
+  //   Standard: "base_keymap": "VSCode" with "vim_mode" and "helix_mode" false
+  //   Vim:      "vim_mode": true
+  //   Helix:    "helix_mode": true
+  //   Emacs:    "base_keymap": "Emacs"
+  "base_keymap": "VSCode",
+  "vim_mode": false,
+  "helix_mode": false,
+
+  "ui_font_size": 16,
+  "buffer_font_size": 15,
+  "theme": {
+    "mode": "system",
+    "light": "One Light",
+    "dark": "NewVim Arcade",
+  },
+}

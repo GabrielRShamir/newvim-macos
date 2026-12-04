@@ -1,0 +1,8 @@
+// Tasks, in the same format as tasks.json. Run them from "task: spawn".
+[
+  {
+    "label": "{{title}}: say hello",
+    "command": "echo",
+    "args": ["Hello from {{id}}"]
+  }
+]

@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# A newer push to the same PR stops the older run instead of queueing behind it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # Keep workspace test linking within the hosted runner's disk budget.
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG: "0"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  ci:
+    name: ${{ matrix.os }}
+    # Set repo variable MACOS_RUNNER (e.g. "self-hosted") to use your own Mac; private repos bill hosted macOS at 10x.
+    # Fork PRs never reach the self-hosted Mac; they stay on GitHub's runners.
+    runs-on: ${{ (matrix.os == 'macos-latest' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MACOS_RUNNER) || matrix.os }}
+    timeout-minutes: 90
+    # Only macOS has been validated so far; Linux/Windows report but don't block.
+    continue-on-error: ${{ matrix.os != 'macos-latest' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # PRs run only the blocking macOS job; non-blocking Linux/Windows (Windows tests ~35 min) run on main.
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["macos-latest"]' || '["macos-latest","ubuntu-latest","windows-latest"]') }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+
+      - name: Setup Node.js environment
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig-dev libgit2-dev libglib2.0-dev \
+            libssl-dev libva-dev libvulkan1 libwayland-dev libx11-xcb-dev libxkbcommon-x11-dev \
+            libzstd-dev libsqlite3-dev clang lld cmake
+
+      - name: Install Metal toolchain
+        if: runner.os == 'macOS'
+        run: xcrun -f metal || sudo xcodebuild -downloadComponent MetalToolchain
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      # Turborepo caches task results, not Cargo's target/ dir; this caches that.
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Restore Turborepo cache
+        uses: actions/cache@v5
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Format
+        run: npx turbo run format -- --check
+
+      - name: Check
+        run: npx turbo run check
+
+      - name: Lint
+        run: npx turbo run lint
+
+      - name: Test workspace
+        if: runner.os != 'Linux'
+        run: npx turbo run test
+
+      - name: Test Linux app and extensions
+        if: runner.os == 'Linux'
+        # Linking every workspace test binary has crashed rust-lld on the standard runner.
+        run: cargo nextest run --locked -p newvim -p newvim_extensions --no-fail-fast
+
+      - name: Build
+        run: npx turbo run build --filter=newvim
+
+      - name: Report disk usage on Linux failure
+        if: failure() && runner.os == 'Linux'
+        run: |
+          df -h "$GITHUB_WORKSPACE"
+          if [ -d target ]; then du -sh target; fi

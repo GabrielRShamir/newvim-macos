@@ -1,0 +1,103 @@
+[package]
+name = "newvim"
+version = "0.1.0"
+edition.workspace = true
+publish.workspace = true
+license = "GPL-3.0-or-later"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "newvim"
+path = "src/main.rs"
+
+[features]
+# One feature per module (docs/adr/0001). `--no-default-features` is the core editor.
+default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tailscale", "org", "tabs", "previews", "terminal", "workspace-tools"]
+# Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
+syntax = ["languages/load-grammars"]
+# Grammars compiled to WASM (from extensions). Adds wasmtime, about 6.7 MB. Off by default.
+wasm-grammars = ["language/wasm-grammars"]
+vim = ["dep:vim", "dep:vim_mode_setting"]
+which-key = ["dep:which_key"]
+theme-selector = ["dep:theme_selector"]
+keymap-editor = ["dep:keymap_editor"]
+settings-ui = ["dep:settings_ui"]
+import = ["dep:newvim_import"]
+# Data-only extensions from the local extensions folder, with live reload.
+extensions = ["dep:newvim_extensions"]
+# Org outlines, TODOs, tables and agenda; outline folding for Markdown.
+org = ["dep:newvim_org_ui"]
+# Open a folder on another of your devices. Uses the installed Tailscale and `ssh`.
+tailscale = ["dep:newvim_tailnet"]
+# "Change…" in the playground opens the key bindings window on that action.
+playground = ["dep:newvim_playground", "keymap-editor"]
+# The editing style page needs Vim mode to exist so it can switch to it.
+welcome = ["dep:newvim_welcome", "vim"]
+# Bonsplit-style tab and pane policies (the `tabs.preset` setting) over the workspace.
+tabs = ["dep:newvim_tabs_ui"]
+previews = ["dep:image_viewer", "dep:markdown_preview"]
+terminal = ["dep:terminal_view"]
+workspace-tools = ["dep:newvim_workspace_tools"]
+
+[dependencies]
+collections.workspace = true
+anyhow.workspace = true
+assets.workspace = true
+command_palette.workspace = true
+db.workspace = true
+editor.workspace = true
+file_finder.workspace = true
+futures.workspace = true
+fs.workspace = true
+go_to_line.workspace = true
+gpui.workspace = true
+gpui_platform = { workspace = true, features = ["font-kit"] }
+http_client.workspace = true
+image_viewer = { workspace = true, optional = true }
+json_schema_store.workspace = true
+keymap_editor = { workspace = true, optional = true }
+language.workspace = true
+languages.workspace = true
+log.workspace = true
+markdown_preview = { workspace = true, optional = true }
+menu.workspace = true
+newvim_extensions = { workspace = true, optional = true }
+newvim_import = { workspace = true, optional = true }
+newvim_module.workspace = true
+newvim_org_ui = { workspace = true, optional = true }
+newvim_playground = { workspace = true, optional = true }
+newvim_tailnet = { workspace = true, optional = true }
+newvim_tabs_ui = { workspace = true, optional = true }
+newvim_welcome = { workspace = true, optional = true }
+newvim_workspace_tools = { workspace = true, optional = true }
+node_runtime.workspace = true
+paths.workspace = true
+project.workspace = true
+release_channel.workspace = true
+search.workspace = true
+semver.workspace = true
+serde_json.workspace = true
+session.workspace = true
+snippet_provider.workspace = true
+settings.workspace = true
+settings_ui = { workspace = true, optional = true }
+terminal_view = { workspace = true, optional = true }
+theme.workspace = true
+theme_selector = { workspace = true, optional = true }
+theme_settings.workspace = true
+ui.workspace = true
+url.workspace = true
+util.workspace = true
+uuid.workspace = true
+vim = { workspace = true, optional = true }
+vim_mode_setting = { workspace = true, optional = true }
+which_key = { workspace = true, optional = true }
+workspace.workspace = true
+zed_actions.workspace = true
+zlog.workspace = true
+zlog_settings.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

@@ -1,0 +1,33 @@
+// A theme family: one file can hold several themes (for example a dark and a light one).
+// Every key in "style" is optional; missing ones fall back to the default theme. The bundled
+// themes in NewVim's assets/themes/ list all keys.
+{
+  "name": "{{title}}",
+  "author": "",
+  "themes": [
+    {
+      "name": "{{title}}",
+      "appearance": "dark",
+      "style": {
+        "background": "#1e2127ff",
+        "border": "#3b4048ff",
+        "text": "#d7dae0ff",
+        "text.muted": "#8b929eff",
+        "editor.background": "#1e2127ff",
+        "editor.foreground": "#d7dae0ff",
+        "editor.gutter.background": "#1e2127ff",
+        "editor.active_line.background": "#2a2e36ff",
+        "editor.line_number": "#5c6370ff",
+        "editor.active_line_number": "#d7dae0ff",
+        "syntax": {
+          "comment": { "color": "#7f848eff", "font_style": "italic" },
+          "keyword": { "color": "#c678ddff" },
+          "string": { "color": "#98c379ff" },
+          "number": { "color": "#d19a66ff" },
+          "function": { "color": "#61afefff" },
+          "type": { "color": "#e5c07bff" }
+        }
+      }
+    }
+  ]
+}

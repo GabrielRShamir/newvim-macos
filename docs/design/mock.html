@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>NewVim Arcade - UI mock</title>
+<style>
+:root{
+  --ink:#0f0d11; --editor:#141217; --surface:#1b181e; --elevated:#241f27;
+  --hover:#2c2630; --active:#372f3a; --border:#2f2832; --border-variant:#231e26;
+  --text:#e2e2e8; --text-muted:#a3a1ad; --text-dim:#6f6c7a; --editor-fg:#cfcfd8;
+  --line-number:#4c4853; --active-line:#1c1920;
+  --amber:#fcb43c; --amber-deep:#f0a818; --gold:#fcd848;
+  --crimson:#e0485e; --crimson-deep:#a81830; --maroon:#480000;
+  --green:#5fd16a; --vim-green:#007818; --cyan:#6cc4d8; --silver:#cccccc;
+  --punct:#8a8794;
+  --ui:"IBM Plex Sans", system-ui, sans-serif;
+  --mono:"Lilex", ui-monospace, Menlo, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:#000}
+body{padding:24px 24px 40px;font-family:var(--ui);color:var(--text)}
+
+/* window */
+.window{position:relative;width:1232px;height:760px;margin:0 auto;border-radius:10px;overflow:hidden;
+  display:flex;flex-direction:column;background:var(--editor);
+  box-shadow:0 0 0 1px var(--border), 0 24px 60px #000a}
+
+/* 1. title bar */
+.titlebar{height:38px;flex:none;background:var(--ink);border-bottom:1px solid var(--border-variant);
+  display:flex;align-items:center;padding:0 14px;position:relative}
+.lights{display:flex;gap:8px;z-index:1}
+.light{width:12px;height:12px;border-radius:50%}
+.light.r{background:#ff5f57}.light.y{background:#febc2e}.light.g{background:#28c840}
+.title{position:absolute;left:0;right:0;text-align:center;font-size:13px;color:var(--text-muted);pointer-events:none}
+
+/* 2. tab bar */
+.tabbar{height:34px;flex:none;background:var(--surface);border-bottom:1px solid var(--border-variant);display:flex;align-items:stretch}
+.tab{display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;font-size:12.5px;color:var(--text-muted);
+  border-top:2px solid transparent;border-right:1px solid var(--border-variant);cursor:default;user-select:none}
+.tab.active{background:var(--editor);color:var(--text);border-top-color:var(--amber)}
+.tab .x{color:var(--text-dim);font-size:14px;line-height:1;width:14px;height:14px;text-align:center}
+.tab .mod{width:6px;height:6px;border-radius:50%;background:var(--amber)}
+.tab:focus-visible{outline:1px solid var(--amber);outline-offset:-2px}
+
+/* 3. body */
+.main{flex:1;display:flex;min-height:0}
+
+.tree{width:220px;flex:none;background:var(--surface);border-right:1px solid var(--border);padding:12px 0;font-size:12.5px;color:var(--text-muted)}
+.tree h4{margin:0 0 8px;padding:0 16px;font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim)}
+.row{height:24px;display:flex;align-items:center;gap:6px;padding-right:12px;white-space:nowrap;cursor:default}
+.row .ic{width:10px;flex:none;text-align:center;color:var(--text-dim);font-size:9px}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--active);color:var(--text);box-shadow:inset 2px 0 0 var(--amber)}
+.row.sel .ic{color:var(--amber)}
+.row .dim{color:var(--text-dim);margin-left:auto;font-size:11px}
+
+.editor{flex:1;position:relative;min-width:0;background:var(--editor);font-family:var(--mono);font-size:13px;line-height:19px;padding:8px 0;overflow:hidden;color:var(--editor-fg)}
+.ln{display:flex;height:19px;white-space:pre}
+.gut{width:64px;flex:none;position:relative;text-align:right;padding-right:16px;color:var(--line-number)}
+.gut .bar{position:absolute;left:8px;top:3px;bottom:3px;width:3px;border-radius:2px}
+.bar.add{background:var(--green)}
+.bar.mod{background:var(--amber)}
+.code{padding-left:12px}
+.ln.active{background:var(--active-line)}
+.ln.active .gut{color:var(--text)}
+.cursor{background:var(--amber);color:var(--ink);border-radius:1px}
+.squig{text-decoration:underline wavy var(--crimson);text-decoration-thickness:1px;text-underline-offset:4px}
+
+.k{color:var(--crimson)}
+.f{color:var(--amber)}
+.s{color:var(--green)}
+.n{color:var(--gold)}
+.t{color:var(--cyan)}
+.c{color:var(--text-dim);font-style:italic}
+.p{color:var(--punct)}
+
+/* 4. command palette */
+.palette{position:absolute;left:50%;top:56px;transform:translateX(-50%);width:480px;z-index:2;
+  background:var(--elevated);border:1px solid var(--border);border-radius:8px;box-shadow:0 12px 32px #0008;
+  overflow:hidden;font-family:var(--ui)}
+.pinput{height:40px;display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:1px solid var(--border-variant);font-size:14px;color:var(--text-dim)}
+.caret{width:1.5px;height:16px;background:var(--amber);margin-left:-2px}
+.plist{padding:4px 4px 6px}
+.prow{height:34px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 10px;margin-top:2px;border-radius:4px;font-size:13px;color:var(--text-muted);cursor:default}
+.prow:hover{background:var(--hover)}
+.prow.sel{background:var(--active);color:var(--text)}
+.prow em{font-style:normal;color:var(--amber);font-weight:700}
+.chips{display:flex;gap:4px;flex:none}
+.chip{font-family:var(--mono);font-size:11px;color:var(--text-muted);background:var(--hover);border-radius:4px;padding:2px 6px;line-height:14px}
+
+/* 5. status bar */
+.status{height:26px;flex:none;background:var(--surface);border-top:1px solid var(--border);display:flex;align-items:center;gap:14px;padding:0 10px;font-size:12px;color:var(--text-muted)}
+.mode{font-family:var(--mono);font-weight:700;font-size:11px;letter-spacing:.04em;background:var(--amber);color:var(--ink);border-radius:4px;padding:2px 7px;line-height:14px}
+.err{color:var(--crimson)}
+.status .right{margin-left:auto;display:flex;gap:14px}
+
+/* legend */
+.legend{width:1232px;margin:28px auto 0}
+.legend h3{margin:0 0 10px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim)}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px 12px}
+.sw{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:11px;color:var(--text-dim)}
+.sw i{width:22px;height:22px;border-radius:4px;border:1px solid #2a2530;flex:none}
+.sw b{display:block;font-weight:500;color:var(--text-muted)}
+.modes{display:flex;gap:12px;margin-top:22px}
+.modes .mode{font-size:11px;padding:4px 10px;line-height:14px}
+.mode.ins{background:var(--vim-green);color:#fff}
+.mode.vis{background:var(--crimson-deep);color:#fff}
+</style>
+</head>
+<body>
+
+<div class="window">
+
+  <div class="titlebar">
+    <div class="lights">
+      <span class="light r"></span><span class="light y"></span><span class="light g"></span>
+    </div>
+    <div class="title">newvim-macos &mdash; main.rs</div>
+  </div>
+
+  <div class="tabbar">
+    <div class="tab active" tabindex="0">main.rs <span class="x">&times;</span></div>
+    <div class="tab" tabindex="0">theme.json <span class="mod"></span><span class="x">&times;</span></div>
+    <div class="tab" tabindex="0">README.md <span class="x">&times;</span></div>
+  </div>
+
+  <div class="main">
+
+    <aside class="tree">
+      <h4>Project</h4>
+      <div class="row" style="padding-left:12px"><span class="ic">&#9662;</span>crates</div>
+      <div class="row" style="padding-left:26px"><span class="ic">&#9656;</span>newvim_panes</div>
+      <div class="row" style="padding-left:26px"><span class="ic">&#9662;</span>newvim</div>
+      <div class="row" style="padding-left:40px"><span class="ic">&#9662;</span>src</div>
+      <div class="row sel" style="padding-left:54px"><span class="ic">&#9679;</span>main.rs</div>
+      <div class="row" style="padding-left:54px"><span class="ic"></span>theme.rs</div>
+      <div class="row" style="padding-left:40px"><span class="ic"></span>Cargo.toml</div>
+      <div class="row" style="padding-left:12px"><span class="ic">&#9656;</span>assets</div>
+      <div class="row" style="padding-left:12px"><span class="ic"></span>theme.json</div>
+      <div class="row" style="padding-left:12px"><span class="ic"></span>README.md</div>
+      <div class="row" style="padding-left:12px"><span class="ic"></span>Cargo.toml</div>
+    </aside>
+
+    <section class="editor">
+      <div class="ln"><span class="gut">1</span><span class="code"><span class="c">// newvim: app entry point</span></span></div>
+      <div class="ln"><span class="gut">2</span><span class="code"><span class="k">use</span> std::sync::<span class="t">Arc</span>;</span></div>
+      <div class="ln"><span class="gut"><span class="bar add"></span>3</span><span class="code"><span class="k">use</span> newvim_panes::{<span class="t">Layout</span>, <span class="t">Pane</span>};</span></div>
+      <div class="ln"><span class="gut">4</span><span class="code"></span></div>
+      <div class="ln"><span class="gut">5</span><span class="code"><span class="p">#[</span><span class="t">derive</span><span class="p">(</span><span class="t">Debug</span>, <span class="t">Clone</span>, <span class="t">Copy</span><span class="p">)]</span></span></div>
+      <div class="ln"><span class="gut">6</span><span class="code"><span class="k">pub enum</span> <span class="t">Mode</span> <span class="p">{</span> Normal, Insert, Visual <span class="p">}</span></span></div>
+      <div class="ln"><span class="gut">7</span><span class="code"></span></div>
+      <div class="ln"><span class="gut">8</span><span class="code"><span class="k">pub fn</span> <span class="f">main</span><span class="p">()</span> -&gt; <span class="t">Result</span><span class="p">&lt;(</span>, <span class="t">AppError</span><span class="p">&gt;</span> <span class="p">{</span></span></div>
+      <div class="ln active"><span class="gut">9</span><span class="code">    <span class="k">let mut</span> t<span class="cursor">h</span>eme = <span class="t">Theme</span>::<span class="f">load</span><span class="p">(</span><span class="s">"theme.json"</span><span class="p">)?;</span></span></div>
+      <div class="ln"><span class="gut">10</span><span class="code">    <span class="k">let</span> layout = <span class="t">Layout</span>::<span class="f">split</span><span class="p">(</span><span class="t">Pane</span>::<span class="f">root</span><span class="p">(),</span> <span class="n">2</span><span class="p">);</span></span></div>
+      <div class="ln"><span class="gut"><span class="bar mod"></span>11</span><span class="code">    <span class="k">let</span> mode = <span class="t">Mode</span>::<span class="t">Normal</span>;</span></div>
+      <div class="ln"><span class="gut">12</span><span class="code">    <span class="k">let</span> <span class="squig">count</span>: <span class="t">u32</span> = <span class="n">42</span>;</span></div>
+      <div class="ln"><span class="gut">13</span><span class="code">    <span class="k">let</span> name = <span class="s">"newvim-macos"</span>;</span></div>
+      <div class="ln"><span class="gut">14</span><span class="code">    <span class="k">for</span> pane <span class="k">in</span> layout.<span class="f">panes</span><span class="p">()</span> <span class="p">{</span></span></div>
+      <div class="ln"><span class="gut">15</span><span class="code">        <span class="k">let</span> bounds = pane.<span class="f">bounds</span><span class="p">();</span></span></div>
+      <div class="ln"><span class="gut">16</span><span class="code">        <span class="k">if</span> bounds.width &lt; <span class="n">2.0</span> <span class="p">{</span></span></div>
+      <div class="ln"><span class="gut">17</span><span class="code">            <span class="k">continue</span>;</span></div>
+      <div class="ln"><span class="gut">18</span><span class="code">        <span class="p">}</span></span></div>
+      <div class="ln"><span class="gut">19</span><span class="code">        pane.<span class="f">render</span><span class="p">(&amp;</span>theme<span class="p">,</span> mode<span class="p">);</span></span></div>
+      <div class="ln"><span class="gut">20</span><span class="code">    <span class="p">}</span></span></div>
+      <div class="ln"><span class="gut">21</span><span class="code">    <span class="t">Ok</span><span class="p">(())</span></span></div>
+      <div class="ln"><span class="gut">22</span><span class="code"><span class="p">}</span></span></div>
+
+      <div class="palette" id="palette">
+        <div class="pinput"><span class="caret"></span><span>:theme</span></div>
+        <div class="plist">
+          <div class="prow sel"><span><em>Theme</em>: Select Arcade</span><span class="chips"><span class="chip">&#8984;K</span><span class="chip">&#8984;T</span></span></div>
+          <div class="prow"><span><em>Theme</em>: Select Arcade Light</span><span class="chips"><span class="chip">&#8984;K</span><span class="chip">&#8984;L</span></span></div>
+          <div class="prow"><span><em>Theme</em>: Reload from theme.json</span><span class="chips"><span class="chip">&#8984;R</span></span></div>
+          <div class="prow"><span><em>Theme</em>: Open theme.json</span><span class="chips"><span class="chip">&#8984;O</span></span></div>
+          <div class="prow"><span><em>Theme</em>s: Browse Community Themes</span><span class="chips"><span class="chip">&#8679;&#8984;T</span></span></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="status">
+    <span class="mode">NORMAL</span>
+    <span>&#9095; main</span>
+    <span>0 <span>&#9888;</span> 1 <span class="err">&#10005;</span></span>
+    <div class="right">
+      <span>Ln 9, Col 14</span>
+      <span>UTF-8</span>
+      <span>Rust</span>
+    </div>
+  </div>
+
+</div>
+
+<div class="legend">
+  <h3>Tokens</h3>
+  <div class="swatches">
+    <div class="sw"><i style="background:var(--ink)"></i><div><b>--ink</b>#0f0d11</div></div>
+    <div class="sw"><i style="background:var(--editor)"></i><div><b>--editor</b>#141217</div></div>
+    <div class="sw"><i style="background:var(--surface)"></i><div><b>--surface</b>#1b181e</div></div>
+    <div class="sw"><i style="background:var(--elevated)"></i><div><b>--elevated</b>#241f27</div></div>
+    <div class="sw"><i style="background:var(--hover)"></i><div><b>--hover</b>#2c2630</div></div>
+    <div class="sw"><i style="background:var(--active)"></i><div><b>--active</b>#372f3a</div></div>
+    <div class="sw"><i style="background:var(--border)"></i><div><b>--border</b>#2f2832</div></div>
+    <div class="sw"><i style="background:var(--border-variant)"></i><div><b>--border-variant</b>#231e26</div></div>
+    <div class="sw"><i style="background:var(--text)"></i><div><b>--text</b>#e2e2e8</div></div>
+    <div class="sw"><i style="background:var(--text-muted)"></i><div><b>--text-muted</b>#a3a1ad</div></div>
+    <div class="sw"><i style="background:var(--text-dim)"></i><div><b>--text-dim</b>#6f6c7a</div></div>
+    <div class="sw"><i style="background:var(--editor-fg)"></i><div><b>--editor-fg</b>#cfcfd8</div></div>
+    <div class="sw"><i style="background:var(--line-number)"></i><div><b>--line-number</b>#4c4853</div></div>
+    <div class="sw"><i style="background:var(--active-line)"></i><div><b>--active-line</b>#1c1920</div></div>
+    <div class="sw"><i style="background:var(--amber)"></i><div><b>--amber</b>#fcb43c</div></div>
+    <div class="sw"><i style="background:var(--amber-deep)"></i><div><b>--amber-deep</b>#f0a818</div></div>
+    <div class="sw"><i style="background:var(--gold)"></i><div><b>--gold</b>#fcd848</div></div>
+    <div class="sw"><i style="background:var(--crimson)"></i><div><b>--crimson</b>#e0485e</div></div>
+    <div class="sw"><i style="background:var(--crimson-deep)"></i><div><b>--crimson-deep</b>#a81830</div></div>
+    <div class="sw"><i style="background:var(--maroon)"></i><div><b>--maroon</b>#480000</div></div>
+    <div class="sw"><i style="background:var(--green)"></i><div><b>--green</b>#5fd16a</div></div>
+    <div class="sw"><i style="background:var(--vim-green)"></i><div><b>--vim-green</b>#007818</div></div>
+    <div class="sw"><i style="background:var(--cyan)"></i><div><b>--cyan</b>#6cc4d8</div></div>
+    <div class="sw"><i style="background:var(--silver)"></i><div><b>--silver</b>#cccccc</div></div>
+  </div>
+  <div class="modes">
+    <span class="mode">NORMAL</span>
+    <span class="mode ins">INSERT</span>
+    <span class="mode vis">VISUAL</span>
+  </div>
+</div>
+
+<script>
+(function () {
+  // Click-to-select for tree rows, palette rows and tabs (static mock only).
+  function group(selector, activeClass) {
+    document.querySelectorAll(selector).forEach(function (el) {
+      el.addEventListener('click', function () {
+        var parent = el.parentElement;
+        Array.prototype.forEach.call(parent.children, function (c) { c.classList.remove(activeClass); });
+        el.classList.add(activeClass);
+      });
+    });
+  }
+  group('.tree .row', 'sel');
+  group('.prow', 'sel');
+  group('.tabbar .tab', 'active');
+})();
+</script>
+</body>
+</html>

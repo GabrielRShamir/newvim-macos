@@ -1,0 +1,26 @@
+// Some example tasks for common languages.
+[
+  {
+    "label": "Debug active Python file",
+    "adapter": "Debugpy",
+    "program": "$NEWVIM_FILE",
+    "request": "launch",
+    "cwd": "$NEWVIM_WORKTREE_ROOT",
+  },
+  {
+    "label": "Debug active JavaScript file",
+    "adapter": "JavaScript",
+    "program": "$NEWVIM_FILE",
+    "request": "launch",
+    "cwd": "$NEWVIM_WORKTREE_ROOT",
+    "type": "pwa-node",
+  },
+  {
+    "label": "JavaScript debug terminal",
+    "adapter": "JavaScript",
+    "request": "launch",
+    "cwd": "$NEWVIM_WORKTREE_ROOT",
+    "console": "integratedTerminal",
+    "type": "pwa-node",
+  },
+]
