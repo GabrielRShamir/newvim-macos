@@ -32,3 +32,11 @@ slow-timeout = { period = "300s", terminate-after = 1 }
 [[profile.default.overrides]]
 filter = 'package(editor) and test(test_random_blocks)'
 slow-timeout = { period = "300s", terminate-after = 1 }
+
+# Windows CI (4 vCPU): these start PowerShell/ConPTY or run 100 random iterations. They pass
+# alone in seconds but stall past 60s when the full suite saturates the runner, so run each one
+# with the whole machine to itself.
+[[profile.default.overrides]]
+platform = 'cfg(windows)'
+filter = '(package(util) and test(/^process::windows_tests::/)) or (package(remote) and test(=transport::ssh::tests::probe_returns_parseable_environment)) or (package(terminal) and test(=tests::test_terminal_no_exit_on_spawn_failure)) or (package(editor) and test(=columnar_selection::tests::test_random_columnar_selections))'
+threads-required = 'num-cpus'
