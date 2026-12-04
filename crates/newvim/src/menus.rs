@@ -7,18 +7,20 @@ actions!(
     newvim,
     [
         /// Hides the application.
+        #[action(deprecated_aliases = ["zed::Hide"])]
         Hide,
         /// Hides every other application.
+        #[action(deprecated_aliases = ["zed::HideOthers"])]
         HideOthers,
         /// Shows all hidden applications.
+        #[action(deprecated_aliases = ["zed::ShowAll"])]
         ShowAll,
         /// Minimizes the active window.
+        #[action(deprecated_aliases = ["zed::Minimize"])]
         Minimize,
         /// Zooms the active window.
+        #[action(deprecated_aliases = ["zed::Zoom"])]
         Zoom,
-        /// Enters or leaves full screen; `fullscreen_mode` picks the macOS style.
-        #[action(deprecated_aliases = ["zed::ToggleFullScreen"])]
-        ToggleFullScreen,
     ]
 );
 
@@ -53,7 +55,7 @@ pub fn init(version: &'static str, cx: &mut App) {
             window.update(cx, |_, window, _| window.zoom_window()).ok();
         }
     });
-    cx.on_action(|_: &ToggleFullScreen, cx| {
+    cx.on_action(|_: &zed_actions::ToggleFullScreen, cx| {
         if let Some(window) = cx.active_window() {
             window
                 .update(cx, |_, window, cx| {

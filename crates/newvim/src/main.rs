@@ -35,6 +35,7 @@ actions!(
     newvim,
     [
         /// Shows every setting with its default value.
+        #[action(deprecated_aliases = ["zed::OpenDefaultSettings"])]
         OpenDefaultSettings,
         /// Translates a Vim, Neovim or Emacs config file into settings and key bindings.
         ImportConfig,
@@ -150,6 +151,7 @@ fn main() {
         AppState::set_global(app_state.clone(), cx);
 
         project::Project::init(cx);
+        json_schema_store::init(cx);
         theme_settings::init(theme::LoadThemes::All(Box::new(assets::Assets)), cx);
         // Syntax colors come from the theme; hand it to the languages now and on change.
         app_state

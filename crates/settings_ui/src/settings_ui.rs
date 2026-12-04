@@ -1436,12 +1436,11 @@ fn render_settings_item_link(
                 .icon_color(link_icon_color)
                 .icon_size(IconSize::Small)
                 .shape(IconButtonShape::Square)
-                .aria_label("Copy Link")
-                .tooltip(Tooltip::text("Copy Link"))
+                .aria_label("Copy Setting Path")
+                .tooltip(Tooltip::text("Copy Setting Path"))
                 .when_some(json_path, |this, path| {
                     this.on_click(cx.listener(move |this, _, _, cx| {
-                        let link = format!("zed://settings/{}", path);
-                        cx.write_to_clipboard(ClipboardItem::new_string(link));
+                        cx.write_to_clipboard(ClipboardItem::new_string(path.to_string()));
                         this.last_copied_link_path = Some(path);
                         cx.notify();
                     }))
@@ -1575,7 +1574,7 @@ fn all_language_names(cx: &App) -> Vec<SharedString> {
         .languages
         .language_names()
         .into_iter()
-        .filter(|name| name.as_ref() != "Zed Keybind Context")
+        .filter(|name| name.as_ref() != "Key Binding Context")
         .map(Into::into)
         .collect()
 }
@@ -6364,7 +6363,7 @@ mod project_settings_update_tests {
         let fs = FakeFs::new(cx.executor());
         let tree = if let Some(settings_content) = initial_settings {
             json!({
-                ".zed": {
+                ".newvim": {
                     "settings.json": settings_content
                 },
                 "src": { "main.rs": "" }
@@ -6381,7 +6380,7 @@ mod project_settings_update_tests {
             (worktree.read(cx).id(), worktree.downgrade())
         });
 
-        let rel_path: Arc<RelPath> = RelPath::from_unix_str(".zed/settings.json")
+        let rel_path: Arc<RelPath> = RelPath::from_unix_str(".newvim/settings.json")
             .expect("valid path")
             .into_arc();
         let project_path = ProjectPath {
@@ -6611,7 +6610,7 @@ mod project_settings_update_tests {
 
         let file_content = setup
             .fs
-            .load("/project/.zed/settings.json".as_ref())
+            .load("/project/.newvim/settings.json".as_ref())
             .await
             .unwrap();
         assert_eq!(
@@ -6644,7 +6643,7 @@ mod project_settings_update_tests {
         setup
             .fs
             .save(
-                "/project/.zed/settings.json".as_ref(),
+                "/project/.newvim/settings.json".as_ref(),
                 &r#"{ "tab_size": 99 }"#.into(),
                 Default::default(),
             )

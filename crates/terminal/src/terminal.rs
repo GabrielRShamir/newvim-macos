@@ -650,8 +650,10 @@ pub fn insert_zed_terminal_env(
     env: &mut HashMap<String, String>,
     version: &impl std::fmt::Display,
 ) {
+    env.insert("NEWVIM_TERM".to_string(), "true".to_string());
+    // Legacy alias for shell configs written against the Zed fork.
     env.insert("ZED_TERM".to_string(), "true".to_string());
-    env.insert("TERM_PROGRAM".to_string(), "zed".to_string());
+    env.insert("TERM_PROGRAM".to_string(), "newvim".to_string());
     env.insert("TERM".to_string(), "xterm-256color".to_string());
     env.insert("COLORTERM".to_string(), "truecolor".to_string());
     env.insert("TERM_PROGRAM_VERSION".to_string(), version.to_string());
@@ -3688,6 +3690,15 @@ mod tests {
     use parking_lot::Mutex;
     use rand::{Rng, distr, rngs::StdRng};
     use task::{Shell, ShellBuilder};
+
+    #[test]
+    fn test_terminal_env_identifies_newvim_and_keeps_legacy_zed_term() {
+        let mut env = HashMap::default();
+        insert_zed_terminal_env(&mut env, &"0.0.0");
+        assert_eq!(env.get("TERM_PROGRAM").map(String::as_str), Some("newvim"));
+        assert_eq!(env.get("NEWVIM_TERM").map(String::as_str), Some("true"));
+        assert_eq!(env.get("ZED_TERM").map(String::as_str), Some("true"));
+    }
 
     #[test]
     fn test_init_command_startup_marker_commands_do_not_contain_marker() {

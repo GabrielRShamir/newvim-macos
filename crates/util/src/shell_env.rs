@@ -82,7 +82,7 @@ async fn capture_unix(
     use crate::command::new_std_command;
 
     let shell_kind = ShellKind::new(shell_path, false);
-    let quoted_zed_path = super::get_shell_safe_zed_path(shell_kind)?;
+    let quoted_executable_path = super::get_shell_safe_executable_path(shell_kind)?;
 
     let mut command_string = String::new();
     let mut command = new_std_command(shell_path);
@@ -128,7 +128,7 @@ async fn capture_unix(
     if let Some(prefix) = shell_kind.command_prefix() {
         command_string.push(prefix);
     }
-    command_string.push_str(&format!("{} --printenv {}", quoted_zed_path, redir));
+    command_string.push_str(&format!("{} --printenv {}", quoted_executable_path, redir));
 
     if let ShellKind::Nushell = shell_kind {
         command_string.push_str("; exit");
@@ -217,8 +217,8 @@ async fn capture_windows(
 ) -> Result<collections::HashMap<String, String>> {
     use std::process::Stdio;
 
-    let zed_path =
-        std::env::current_exe().context("Failed to determine current zed executable path.")?;
+    let executable_path =
+        std::env::current_exe().context("Failed to determine the NewVim executable path.")?;
 
     let shell_kind = ShellKind::new(shell_path, true);
     // Prefix with "./" if the path starts with "-" to prevent cd from interpreting it as a flag
@@ -228,7 +228,7 @@ async fn capture_windows(
     } else {
         directory_string
     };
-    let zed_path_string = zed_path.display().to_string();
+    let executable_path_string = executable_path.display().to_string();
     let quote_for_shell = |value: &str| {
         shell_kind
             .try_quote(value)
@@ -238,7 +238,7 @@ async fn capture_windows(
     let mut cmd = crate::command::new_command(shell_path);
     cmd.args(args);
     let quoted_directory = quote_for_shell(&directory_string)?;
-    let quoted_zed_path = quote_for_shell(&zed_path_string)?;
+    let quoted_executable_path = quote_for_shell(&executable_path_string)?;
     let cmd = match shell_kind {
         ShellKind::Csh
         | ShellKind::Tcsh
@@ -249,7 +249,10 @@ async fn capture_windows(
             "-l",
             "-i",
             "-c",
-            &format!("cd {}; {} --printenv", quoted_directory, quoted_zed_path),
+            &format!(
+                "cd {}; {} --printenv",
+                quoted_directory, quoted_executable_path
+            ),
         ]),
         ShellKind::PowerShell | ShellKind::Pwsh => cmd.args([
             "-NonInteractive",
@@ -257,16 +260,19 @@ async fn capture_windows(
             "-Command",
             &format!(
                 "Set-Location {}; & {} --printenv",
-                quoted_directory, quoted_zed_path
+                quoted_directory, quoted_executable_path
             ),
         ]),
         ShellKind::Elvish => cmd.args([
             "-c",
-            &format!("cd {}; {} --printenv", quoted_directory, quoted_zed_path),
+            &format!(
+                "cd {}; {} --printenv",
+                quoted_directory, quoted_executable_path
+            ),
         ]),
         ShellKind::Nushell => {
             let zed_command = shell_kind
-                .prepend_command_prefix(&quoted_zed_path)
+                .prepend_command_prefix(&quoted_executable_path)
                 .into_owned();
             cmd.args([
                 "-c",
@@ -275,7 +281,15 @@ async fn capture_windows(
         }
         ShellKind::Cmd => {
             let dir = directory_string.trim_end_matches('\\');
-            cmd.args(["/d", "/c", "cd", dir, "&&", &zed_path_string, "--printenv"])
+            cmd.args([
+                "/d",
+                "/c",
+                "cd",
+                dir,
+                "&&",
+                &executable_path_string,
+                "--printenv",
+            ])
         }
     }
     .stdin(Stdio::null())

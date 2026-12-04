@@ -9,10 +9,10 @@ use language::{
 };
 use parking_lot::RwLock;
 use project::{LspStore, lsp_store::LocalLspAdapterDelegate};
-use settings::{LSP_SETTINGS_SCHEMA_URL_PREFIX, Settings as _, SettingsLocation};
+use settings::{SCHEMA_URI_PREFIX, Settings as _, SettingsLocation};
 use util::schemars::{AllowTrailingCommas, DefaultDenyUnknownFields};
 
-const SCHEMA_URI_PREFIX: &str = "zed://schemas/";
+const LEGACY_SCHEMA_URI_PREFIX: &str = "zed://schemas/";
 
 const TSCONFIG_SCHEMA: &str = include_str!("schemas/tsconfig.json");
 const PACKAGE_JSON_SCHEMA: &str = include_str!("schemas/package.json");
@@ -102,27 +102,36 @@ enum ChangedSchemas {
 
 impl SchemaStore {
     fn notify_schema_changed(&mut self, changed_schemas: ChangedSchemas, cx: &mut App) {
-        let uris_to_invalidate = match changed_schemas {
-            ChangedSchemas::Settings => {
-                let settings_uri_prefix = &format!("{SCHEMA_URI_PREFIX}settings");
-                let project_settings_uri = &format!("{SCHEMA_URI_PREFIX}project_settings");
-                DYNAMIC_SCHEMA_CACHE
-                    .write()
-                    .extract_if(|uri, _| {
-                        uri == project_settings_uri || uri.starts_with(settings_uri_prefix)
-                    })
-                    .map(|(url, _)| url)
-                    .collect()
-            }
+        let paths_to_invalidate: Vec<_> = match changed_schemas {
+            ChangedSchemas::Settings => DYNAMIC_SCHEMA_CACHE
+                .write()
+                .extract_if(|path, _| {
+                    path == "project_settings"
+                        || path == "settings"
+                        || path.starts_with("settings/lsp/")
+                })
+                .map(|(path, _)| path)
+                .collect(),
             ChangedSchemas::DebugTasks => DYNAMIC_SCHEMA_CACHE
                 .write()
-                .remove_entry(&format!("{SCHEMA_URI_PREFIX}debug_tasks"))
-                .map_or_else(Vec::new, |(uri, _)| vec![uri]),
+                .remove_entry("debug_tasks")
+                .map_or_else(Vec::new, |(path, _)| vec![path]),
         };
 
-        if uris_to_invalidate.is_empty() {
+        if paths_to_invalidate.is_empty() {
             return;
         }
+
+        // The JSON server caches each URI independently even though we share schema contents.
+        let uris_to_invalidate: Vec<_> = paths_to_invalidate
+            .into_iter()
+            .flat_map(|path| {
+                [
+                    format!("{SCHEMA_URI_PREFIX}{path}"),
+                    format!("{LEGACY_SCHEMA_URI_PREFIX}{path}"),
+                ]
+            })
+            .collect();
 
         self.lsp_stores.retain(|lsp_store| {
             let Some(lsp_store) = lsp_store.upgrade() else {
@@ -143,7 +152,10 @@ pub fn handle_schema_request(
     uri: String,
     cx: &mut AsyncApp,
 ) -> Task<Result<String>> {
-    let path = match uri.strip_prefix(SCHEMA_URI_PREFIX) {
+    let path = match uri
+        .strip_prefix(SCHEMA_URI_PREFIX)
+        .or_else(|| uri.strip_prefix(LEGACY_SCHEMA_URI_PREFIX))
+    {
         Some(path) => path,
         None => return Task::ready(Err(anyhow::anyhow!("Invalid schema URI: {}", uri))),
     };
@@ -152,17 +164,16 @@ pub fn handle_schema_request(
         return Task::ready(Ok(json));
     }
 
-    if let Some(cached) = DYNAMIC_SCHEMA_CACHE.read().get(&uri).cloned() {
+    if let Some(cached) = DYNAMIC_SCHEMA_CACHE.read().get(path).cloned() {
         return Task::ready(Ok(cached));
     }
 
     let path = path.to_string();
-    let uri_clone = uri.clone();
     cx.spawn(async move |cx| {
         let schema = resolve_dynamic_schema(lsp_store, &path, cx).await?;
         let json = serde_json::to_string(&schema).context("Failed to serialize schema")?;
 
-        DYNAMIC_SCHEMA_CACHE.write().insert(uri_clone, json.clone());
+        DYNAMIC_SCHEMA_CACHE.write().insert(path, json.clone());
 
         Ok(json)
     })
@@ -179,7 +190,7 @@ fn resolve_static_schema(path: &str) -> Option<String> {
         "snippets" => Some(SNIPPETS_SCHEMA.clone()),
         "jsonc" => Some(JSONC_SCHEMA.clone()),
         "keymap" => Some(KEYMAP_SCHEMA.clone()),
-        "zed_inspector_style" => {
+        "inspector_style" | "zed_inspector_style" => {
             #[cfg(debug_assertions)]
             {
                 Some(INSPECTOR_STYLE_SCHEMA.clone())
@@ -234,14 +245,7 @@ async fn resolve_dynamic_schema(
     let schema = match schema_name {
         "settings" if rest.is_some_and(|r| r.starts_with("lsp/")) => {
             let lsp_path = rest
-                .and_then(|r| {
-                    r.strip_prefix(
-                        LSP_SETTINGS_SCHEMA_URL_PREFIX
-                            .strip_prefix(SCHEMA_URI_PREFIX)
-                            .and_then(|s| s.strip_prefix("settings/"))
-                            .unwrap_or("lsp/"),
-                    )
-                })
+                .and_then(|r| r.strip_prefix("lsp/"))
                 .context("Invalid LSP schema path")?;
 
             // Parse the schema type from the path:
@@ -485,9 +489,10 @@ pub fn all_schema_file_associations(
             .unwrap()
             .push(serde_json::json!({
                 "fileMatch": [
-                    "zed-inspector-style.json"
+                    "newvim-inspector-style.json",
+                    "zed-inspector-style.json",
                 ],
-                "url": format!("{SCHEMA_URI_PREFIX}zed_inspector_style")
+                "url": format!("{SCHEMA_URI_PREFIX}inspector_style")
             }));
     }
 
@@ -627,9 +632,28 @@ mod tests {
             Arc::new(FakeLspAdapter::default()),
         );
 
-        let schema = resolve_dynamic_schema(lsp_store, "project_settings", &mut cx.to_async())
-            .await
-            .unwrap();
+        let cx = &mut cx.to_async();
+        let canonical = handle_schema_request(
+            lsp_store.clone(),
+            "newvim://schemas/project_settings".into(),
+            cx,
+        )
+        .await
+        .unwrap();
+        let legacy = handle_schema_request(
+            lsp_store.clone(),
+            "zed://schemas/project_settings".into(),
+            cx,
+        )
+        .await
+        .unwrap();
+        assert_eq!(canonical, legacy);
+        assert!(
+            handle_schema_request(lsp_store, "https://schemas/project_settings".into(), cx)
+                .await
+                .is_err()
+        );
+        let schema: serde_json::Value = serde_json::from_str(&canonical).unwrap();
 
         let lsp_properties = schema
             .pointer("/$defs/LspSettingsMap/properties")

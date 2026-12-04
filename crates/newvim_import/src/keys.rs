@@ -253,8 +253,8 @@ const EMACS_COMMANDS: &[(&str, &str)] = &[
     ("indent-for-tab-command", "editor::Tab"),
     ("duplicate-line", "editor::DuplicateLineDown"),
     ("toggle-frame-fullscreen", "newvim::ToggleFullScreen"),
-    ("text-scale-increase", "zed::IncreaseBufferFontSize"),
-    ("text-scale-decrease", "zed::DecreaseBufferFontSize"),
+    ("text-scale-increase", "newvim::IncreaseBufferFontSize"),
+    ("text-scale-decrease", "newvim::DecreaseBufferFontSize"),
 ];
 
 /// The action for an Emacs command name.

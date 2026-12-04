@@ -9,8 +9,9 @@ use util::serde::default_true;
 use util::{ResultExt, truncate_and_remove_front};
 
 use crate::{
-    AttachRequest, ResolvedTask, RevealTarget, Shell, SpawnInTerminal, TaskContext, TaskId,
-    VariableName, ZED_VARIABLE_NAME_PREFIX, serde_helpers::non_empty_string_vec,
+    AttachRequest, LEGACY_VARIABLE_NAME_PREFIX, ResolvedTask, RevealTarget, Shell, SpawnInTerminal,
+    TaskContext, TaskId, VARIABLE_NAME_PREFIX, VariableName, serde_helpers::non_empty_string_vec,
+    strip_variable_name_prefix,
 };
 
 /// A template definition of a Zed task to run.
@@ -263,8 +264,11 @@ impl TaskTemplate {
                 &mut substituted_variables,
             )?;
 
-            // Last step: set the task variables as environment variables too
-            env.extend(task_variables.into_iter().map(|(k, v)| (k, v.to_owned())));
+            // Last step: set the task variables as environment variables too, under both the canonical and the legacy `ZED_` names
+            env.extend(task_variables.into_iter().flat_map(|(name, value)| {
+                let legacy = name.replacen(VARIABLE_NAME_PREFIX, LEGACY_VARIABLE_NAME_PREFIX, 1);
+                [(legacy, value.to_owned()), (name, value.to_owned())]
+            }));
             env
         };
 
@@ -303,11 +307,11 @@ impl TaskTemplate {
         })
     }
 
-    /// Validates that all `$ZED_*` variables used in this template are known
+    /// Validates that all `$NEWVIM_*` (or legacy `$ZED_*`) variables used in this template are known
     /// variable names, returning a vector with all of the unique unknown
     /// variables.
     ///
-    /// Note that `$ZED_CUSTOM_*` variables are never considered to be invalid
+    /// Note that `$NEWVIM_CUSTOM_*` variables are never considered to be invalid
     /// since those are provided dynamically by extensions.
     pub fn unknown_variables(&self) -> Vec<String> {
         let mut variables = HashSet::default();
@@ -338,8 +342,7 @@ impl TaskTemplate {
             let colon_position = variable.find(':').unwrap_or(variable.len());
             let variable_name = &variable[..colon_position];
 
-            if variable_name.starts_with(ZED_VARIABLE_NAME_PREFIX)
-                && let without_prefix = &variable_name[ZED_VARIABLE_NAME_PREFIX.len()..]
+            if let Some(without_prefix) = strip_variable_name_prefix(variable_name)
                 && !without_prefix.starts_with("CUSTOM_")
                 && variable_name.parse::<VariableName>().is_err()
             {
@@ -406,14 +409,19 @@ fn substitute_all_template_variables_in_str<A: AsRef<str>>(
         // substitute it for us.
         let colon_position = var.find(':').unwrap_or(var.len());
         let (variable_name, default) = var.split_at(colon_position);
-        if let Some(name) = task_variables.get(variable_name) {
-            if let Some(substituted_variable) = variable_names.get(variable_name) {
+        // Legacy `ZED_*` names resolve to the same variable as their `NEWVIM_*` counterpart.
+        let canonical_name = match strip_variable_name_prefix(variable_name) {
+            Some(without_prefix) => format!("{VARIABLE_NAME_PREFIX}{without_prefix}"),
+            None => variable_name.to_owned(),
+        };
+        if let Some(name) = task_variables.get(canonical_name.as_str()) {
+            if let Some(substituted_variable) = variable_names.get(canonical_name.as_str()) {
                 substituted_variables.insert(substituted_variable.clone());
             }
             // Got a task variable hit - use the variable value, ignore default
             return Ok(Some(name.as_ref().to_owned()));
-        } else if variable_name.starts_with(ZED_VARIABLE_NAME_PREFIX) {
-            // Unknown ZED variable - use default if available
+        } else if canonical_name.starts_with(VARIABLE_NAME_PREFIX) {
+            // Unknown NEWVIM variable - use default if available
             if !default.is_empty() {
                 // Strip the colon and return the default value
                 return Ok(Some(default[1..].to_owned()));
@@ -1147,6 +1155,46 @@ mod tests {
             ..TaskTemplate::default()
         };
         assert!(task.unknown_variables().is_empty());
+    }
+
+    #[test]
+    fn test_newvim_and_legacy_zed_variable_names_resolve_to_the_same_value() {
+        // Canonical display names use the NEWVIM_ prefix...
+        assert_eq!(VariableName::File.to_string(), "NEWVIM_FILE");
+        assert_eq!(
+            VariableName::Custom("x".into()).to_string(),
+            "NEWVIM_CUSTOM_x"
+        );
+        // ...while legacy ZED_ names are still parsed.
+        assert_eq!("ZED_FILE".parse::<VariableName>(), Ok(VariableName::File));
+
+        // Old `$ZED_FILE` templates and new `${NEWVIM_FILE}` templates both resolve.
+        let task = TaskTemplate {
+            label: "legacy $ZED_FILE".to_string(),
+            command: "cat".to_string(),
+            args: vec!["${NEWVIM_FILE}".to_string(), "$ZED_FILE".to_string()],
+            ..TaskTemplate::default()
+        };
+        assert!(task.unknown_variables().is_empty());
+        let context = TaskContext {
+            task_variables: TaskVariables::from_iter([(VariableName::File, "/a/b.rs".to_string())]),
+            ..TaskContext::default()
+        };
+        let resolved = task.resolve_task(TEST_ID_BASE, &context).unwrap();
+        assert_eq!(resolved.resolved_label, "legacy /a/b.rs");
+        assert_eq!(
+            resolved.resolved.args,
+            vec!["/a/b.rs".to_string(), "/a/b.rs".to_string()]
+        );
+        // The task process sees the variable under both names.
+        assert_eq!(
+            resolved.resolved.env.get("NEWVIM_FILE").map(String::as_str),
+            Some("/a/b.rs")
+        );
+        assert_eq!(
+            resolved.resolved.env.get("ZED_FILE").map(String::as_str),
+            Some("/a/b.rs")
+        );
     }
 
     #[test]

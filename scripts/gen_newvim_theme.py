@@ -161,7 +161,6 @@ for mode, (bg_, fg_) in PILLS.items():
     assert contrast(T[fg_], T[bg_]) >= 4.5, (mode, round(contrast(T[fg_], T[bg_]), 2))
 
 theme = {
-    "$schema": "https://zed.dev/schema/themes/v0.2.0.json",
     "name": "NewVim",
     "author": "NewVim",
     "themes": [{"name": "NewVim Arcade", "appearance": "dark", "style": style}],

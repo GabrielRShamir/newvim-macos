@@ -12,7 +12,7 @@ mod go_locator {
             command: "go".into(),
             args: vec!["build".into(), ".".into()],
             env: Default::default(),
-            cwd: Some("${ZED_WORKTREE_ROOT}".into()),
+            cwd: Some("${NEWVIM_WORKTREE_ROOT}".into()),
             use_new_terminal: false,
             allow_concurrent_runs: false,
             reveal: RevealStrategy::Always,
@@ -41,7 +41,7 @@ mod go_locator {
             command: "cargo".into(),
             args: vec!["build".into()],
             env: Default::default(),
-            cwd: Some("${ZED_WORKTREE_ROOT}".into()),
+            cwd: Some("${NEWVIM_WORKTREE_ROOT}".into()),
             use_new_terminal: false,
             allow_concurrent_runs: false,
             reveal: RevealStrategy::Always,
@@ -219,7 +219,7 @@ mod go_locator {
             command: "go".into(),
             args: vec!["clean".into()],
             env: Default::default(),
-            cwd: Some("${ZED_WORKTREE_ROOT}".into()),
+            cwd: Some("${NEWVIM_WORKTREE_ROOT}".into()),
             use_new_terminal: false,
             allow_concurrent_runs: false,
             reveal: RevealStrategy::Always,
@@ -252,15 +252,15 @@ mod python_locator {
     async fn test_python_locator() {
         let adapter = DebugAdapterName("Debugpy".into());
         let build_task = TaskTemplate {
-            label: "run module '$ZED_FILE'".into(),
-            command: "$ZED_CUSTOM_PYTHON_ACTIVE_ZED_TOOLCHAIN".into(),
-            args: vec!["-m".into(), "$ZED_CUSTOM_PYTHON_MODULE_NAME".into()],
+            label: "run module '$NEWVIM_FILE'".into(),
+            command: "$NEWVIM_CUSTOM_PYTHON_ACTIVE_ZED_TOOLCHAIN".into(),
+            args: vec!["-m".into(), "$NEWVIM_CUSTOM_PYTHON_MODULE_NAME".into()],
             env: {
                 let mut env = HashMap::default();
                 env.insert("PYTHON_ENV".to_string(), "production".to_string());
                 env
             },
-            cwd: Some("$ZED_WORKTREE_ROOT".into()),
+            cwd: Some("$NEWVIM_WORKTREE_ROOT".into()),
             use_new_terminal: false,
             allow_concurrent_runs: false,
             reveal: task::RevealStrategy::Always,
@@ -280,10 +280,10 @@ mod python_locator {
             build: None,
             config: json!({
                 "request": "launch",
-                "python": "$ZED_CUSTOM_PYTHON_ACTIVE_ZED_TOOLCHAIN",
+                "python": "$NEWVIM_CUSTOM_PYTHON_ACTIVE_ZED_TOOLCHAIN",
                 "args": [],
-                "cwd": "$ZED_WORKTREE_ROOT",
-                "module": "$ZED_CUSTOM_PYTHON_MODULE_NAME",
+                "cwd": "$NEWVIM_WORKTREE_ROOT",
+                "module": "$NEWVIM_CUSTOM_PYTHON_MODULE_NAME",
                 "env": { "PYTHON_ENV": "production" },
             }),
             tcp_connection: None,
@@ -296,6 +296,19 @@ mod python_locator {
                 .expect("Failed to create a scenario"),
             expected_scenario
         );
+
+        // A legacy `python3 "$ZED_FILE"` task still yields a program scenario.
+        let legacy_task = TaskTemplate {
+            label: "run file '$ZED_FILE'".into(),
+            command: "python3".into(),
+            args: vec!["\"$ZED_FILE\"".into()],
+            ..build_task
+        };
+        let legacy_scenario = PythonLocator
+            .create_scenario(&legacy_task, "run file 'main.py'", &adapter)
+            .await
+            .expect("Failed to create a scenario for a legacy $ZED_FILE task");
+        assert_eq!(legacy_scenario.config["program"], json!("\"$ZED_FILE\""));
     }
 }
 

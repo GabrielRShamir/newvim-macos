@@ -1,5 +1,5 @@
 # NewVim reads this file and the folders next to it: themes/, icon_themes/, languages/,
-# snippets/, keymaps/ and tasks.json. It is Zed's extension.toml format.
+# snippets/, keymaps/ and tasks.json.
 id = "{{id}}"
 name = "{{title}}"
 version = "0.1.0"

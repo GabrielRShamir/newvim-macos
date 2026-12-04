@@ -67,7 +67,7 @@ impl Component for AgentSetupButton {
         single_example(
             "Default",
             AgentSetupButton::new("preview")
-                .icon(Icon::new(IconName::ZedAgent))
+                .icon(Icon::new(IconName::Sparkle))
                 .name("Example Agent")
                 .into_any_element(),
         )
