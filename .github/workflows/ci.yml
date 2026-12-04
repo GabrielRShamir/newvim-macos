@@ -76,6 +76,16 @@ jobs:
       - name: Lint
         run: npx turbo run lint
 
+      # A fresh runner's first launch of each PowerShell (32-bit one: 10-23s, then 0.7s) is slow
+      # enough to blow the 60s test timeout (remote ssh probe test, terminal spawn test).
+      - name: Warm up PowerShell
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          & "$env:SystemRoot\SysWOW64\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command 1
+          powershell.exe -NoProfile -Command 1
+          pwsh -NoLogo -Command 1
+
       - name: Test workspace
         if: runner.os != 'Linux'
         run: npx turbo run test
