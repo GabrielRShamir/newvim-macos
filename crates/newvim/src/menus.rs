@@ -230,7 +230,10 @@ mod tests {
     fn full_screen_action_resolves_under_both_names(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             for name in ["newvim::ToggleFullScreen", "zed::ToggleFullScreen"] {
-                assert!(cx.build_action(name, None).is_ok(), "{name} is not an action");
+                assert!(
+                    cx.build_action(name, None).is_ok(),
+                    "{name} is not an action"
+                );
             }
         });
     }
