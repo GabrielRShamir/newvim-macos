@@ -68,6 +68,6 @@ than skipping properties are out of scope.
 
 ## Open questions
 
-Should the agenda become a dock panel that stays open beside the editor? Should Org
-bindings in Vim normal mode follow evil-org (`>>`, `<<`, `za`)? Today Vim users get the
-same keys as everyone else.
+Should the agenda become a dock panel that stays open beside the editor? Research in
+`docs/research/org-agenda-placement.md`; awaiting the owner's choice (job 0056).
+Vim bindings follow evil-org (decision D030).
