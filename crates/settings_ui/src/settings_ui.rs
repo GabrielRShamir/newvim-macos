@@ -2601,6 +2601,7 @@ impl SettingsWindow {
             .role(Role::Group)
             .aria_label("Settings File")
             .w_full()
+            .flex_wrap()
             .gap_1()
             .justify_between()
             .track_focus(&self.files_focus_handle)
