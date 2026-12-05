@@ -1,6 +1,7 @@
 //! The Tailscale module: open a folder on another of your devices.
 //!
-//! Peers come from the Tailscale that is already installed (`newvim_tailscale` runs its
+//! Peers come from the Tailscale that is already installed, else from the `newvim-tsnet`
+//! helper a "with Tailscale" build ships beside the app (`newvim_tailscale` runs either
 //! CLI; this binary contains no network code of its own). Opening a folder uses the
 //! editor's remote-project system over `ssh`. A peer that runs Tailscale SSH answers
 //! without keys or passwords and has its host keys pinned from Tailscale's own status;
@@ -9,7 +10,7 @@
 mod address;
 mod connect;
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use address::Address;
 use editor::Editor;
@@ -18,7 +19,7 @@ use gpui::{
     SharedString, WeakEntity, Window, actions,
 };
 use newvim_module::Module;
-use newvim_tailscale::{Error, Peer, SystemRunner};
+use newvim_tailscale::{CliKind, Error, Peer, SystemRunner};
 use ui::prelude::*;
 use workspace::{AppState, ModalView, Workspace};
 
@@ -67,6 +68,14 @@ pub struct PeersModal {
     input: Entity<Editor>,
     /// Why the last Enter did nothing, shown under the list or the input.
     hint: Option<SharedString>,
+    /// The helper the peers came from; SSH must then go through it too.
+    helper: Option<PathBuf>,
+}
+
+/// Where a "with Tailscale" build puts the helper: next to the app's own executable.
+fn bundled_helper() -> Option<PathBuf> {
+    let name = format!("newvim-tsnet{}", std::env::consts::EXE_SUFFIX);
+    Some(std::env::current_exe().ok()?.parent()?.join(name))
 }
 
 impl PeersModal {
@@ -77,17 +86,21 @@ impl PeersModal {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.spawn(async move |this, cx| {
-            let status = cx
+            let (helper, status) = cx
                 .background_spawn(async {
-                    let cli = newvim_tailscale::find_cli(None).ok_or(Error::NotInstalled)?;
-                    newvim_tailscale::status(&cli.path, &SystemRunner)
+                    let Some(cli) = newvim_tailscale::find_cli(bundled_helper().as_deref()) else {
+                        return (None, Err(Error::NotInstalled));
+                    };
+                    let status = newvim_tailscale::status(&cli.path, &SystemRunner);
+                    ((cli.kind == CliKind::Helper).then_some(cli.path), status)
                 })
                 .await;
             this.update(cx, |this, cx| {
                 this.step = match status {
                     Ok(status) => Step::Peers(status.peers),
-                    Err(error) => Step::Unavailable(explain(&error).into()),
+                    Err(error) => Step::Unavailable(explain(&error, helper.is_some()).into()),
                 };
+                this.helper = helper;
                 cx.notify();
             })
         })
@@ -100,6 +113,7 @@ impl PeersModal {
             selected: 0,
             input: cx.new(|cx| Editor::single_line(window, cx)),
             hint: None,
+            helper: None,
         }
     }
 
@@ -135,10 +149,11 @@ impl PeersModal {
                 Ok(address) => {
                     let peer = peer.clone();
                     let (workspace, app_state) = (self.workspace.clone(), self.app_state.clone());
+                    let helper = self.helper.clone();
                     cx.emit(DismissEvent);
                     // After the dismissal, so the connection modal can take this one's place.
                     window.defer(cx, move |window, cx| {
-                        connect::open(peer, address, workspace, app_state, window, cx);
+                        connect::open(peer, address, helper, workspace, app_state, window, cx);
                     });
                 }
                 Err(problem) => {
@@ -207,8 +222,19 @@ impl PeersModal {
     }
 }
 
-/// What to do about a Tailscale that cannot be used, in plain words.
-fn explain(error: &Error) -> String {
+/// What to do about a Tailscale that cannot be used, in plain words. `helper` is true
+/// when the answer came from the bundled helper rather than an installed Tailscale.
+fn explain(error: &Error, helper: bool) -> String {
+    match (error, helper) {
+        (Error::Stopped(detail), true) => format!("NewVim's built-in Tailscale could not start: {detail}"),
+        (Error::NeedsLogin { auth_url: Some(url) }, true) => format!("Sign this computer in to your tailnet at {url}, then try again."),
+        // The helper waits 10 seconds for a sign-in link; none usually means no network.
+        (Error::NeedsLogin { auth_url: None }, true) => "NewVim's built-in Tailscale could not get a sign-in link. Check this computer's internet connection, then try again.".into(),
+        (error, _) => explain_installed(error),
+    }
+}
+
+fn explain_installed(error: &Error) -> String {
     match error {
         Error::NotInstalled => "Tailscale is not installed on this computer. Install it from tailscale.com/download, sign in, and try again.".into(),
         Error::Stopped(_) => "Tailscale is installed but not running. Start Tailscale and try again.".into(),
@@ -297,5 +323,33 @@ impl ModalView for PeersModal {}
 impl Focusable for PeersModal {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helper_errors_do_not_ask_to_start_the_installed_app() {
+        let stopped = Error::Stopped("no network".into());
+        assert!(explain(&stopped, false).contains("Start Tailscale"));
+        assert!(explain(&stopped, true).contains("built-in"));
+        let login = Error::NeedsLogin {
+            auth_url: Some("https://login.tailscale.com/a/x".into()),
+        };
+        assert!(explain(&login, true).contains("https://login.tailscale.com/a/x"));
+        assert!(explain(&Error::NeedsLogin { auth_url: None }, true).contains("internet"));
+        assert_eq!(
+            explain(&Error::NotInstalled, true),
+            explain(&Error::NotInstalled, false)
+        );
+    }
+
+    #[test]
+    fn bundled_helper_sits_beside_the_executable() {
+        let helper = bundled_helper().unwrap();
+        assert_eq!(helper.parent(), std::env::current_exe().unwrap().parent());
+        assert!(helper.ends_with(format!("newvim-tsnet{}", std::env::consts::EXE_SUFFIX)));
     }
 }

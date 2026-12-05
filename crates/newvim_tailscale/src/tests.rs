@@ -239,22 +239,20 @@ fn candidate_paths_per_os() {
 }
 
 #[test]
-fn find_cli_falls_back_to_helper() {
-    let helper = std::env::current_exe().unwrap();
-    // The installed CLI may exist on a dev machine, so only check the helper branch's shape.
-    match find_cli(Some(&helper)) {
-        Some(Cli {
-            kind: CliKind::Helper,
-            path,
-        }) => assert_eq!(path, helper),
-        Some(Cli {
-            kind: CliKind::Installed,
-            ..
-        }) => {}
-        None => panic!("an existing helper path must be found"),
-    }
-    let missing = Path::new("/nonexistent/newvim-tsnet");
-    if let Some(cli) = find_cli(Some(missing)) {
-        assert_eq!(cli.kind, CliKind::Installed);
-    }
+fn installed_cli_wins_and_helper_is_the_fallback() {
+    // Any file that exists stands in for a CLI; nothing is run.
+    let exists = std::env::current_exe().unwrap();
+    let missing = PathBuf::from("/nonexistent/tailscale");
+    let helper = exists.with_file_name("newvim-tsnet");
+
+    let both = pick(vec![missing.clone(), exists.clone()], Some(&exists)).unwrap();
+    assert_eq!(both.kind, CliKind::Installed);
+    assert_eq!(both.path, exists);
+
+    let fallback = pick(vec![missing.clone()], Some(&exists)).unwrap();
+    assert_eq!(fallback.kind, CliKind::Helper);
+    assert_eq!(fallback.path, exists);
+
+    assert!(pick(vec![missing.clone()], Some(&helper)).is_none());
+    assert!(pick(vec![missing], None).is_none());
 }

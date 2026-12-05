@@ -64,8 +64,14 @@ newvim-tsnet [-state DIR] [-v] proxy HOST PORT    pipe stdin/stdout to HOST:PORT
 
 State defaults to `<user config dir>/newvim/tsnet`. The node's hostname is `newvim`.
 `TS_AUTHKEY` in the environment (read by tsnet) logs in without a browser. With the helper,
-SSH goes through `-o ProxyCommand="newvim-tsnet proxy %h %p"`; the installed Tailscale needs
-no proxy.
+SSH goes through `-o ProxyCommand='<helper path>' proxy %h %p` (the path shell-quoted and its
+`%` doubled, so any install folder works); the installed Tailscale needs no proxy.
+
+Wiring (job 0055): a "with Tailscale" build (`scripts/bundle_mac.sh --with-tailscale`, decision
+D029) puts the helper beside the app's executable (`Contents/MacOS/newvim-tsnet`). The module
+calls `find_cli` with that path, so an installed Tailscale still wins and the helper is used only
+when none is found. When the helper answered, its sign-in and start-up errors name the
+built-in node instead of the Tailscale app, and the connection uses the helper as its proxy.
 
 Built with Go 1.27.4 against `tailscale.com v1.106.3`, `CGO_ENABLED=0 -trimpath -ldflags "-s -w"`:
 darwin-arm64 20.9 MB, linux-amd64 22.6 MB, windows-amd64 22.8 MB.
@@ -125,16 +131,15 @@ address prompt is checked by compilation and unit tests only.
 
 - Peer-to-peer collaboration, Taildrop, Funnel/Serve, exit nodes.
 - Any LocalAPI client in Rust (socket or HTTP): the CLI is the interface.
-- Shipping or auto-downloading the helper; it is built by hand for now.
+- Auto-downloading the helper; only the macOS "with Tailscale" bundle ships it so far.
 - Changing Tailscale state from NewVim (`up`, `down`, login) for the installed Tailscale.
 
 ## Open questions
 
-- Distribution of the helper: separate download, or bundled in a "with Tailscale" build?
 - Distribution of `newvim-remote-server`: one per host target has to ship with the app
   (or be downloadable) before this works without a local build.
 - Check-mode Tailscale SSH (a browser approval per connection) needs a patch to the
   vendored `ssh.rs` connect flow: stream stderr so the URL is shown, and pause the 17 s
   timeout. Not done; such a connection fails with a timeout today.
-- The tsnet helper is not wired into the module yet: `find_cli(None)` only looks for the
-  installed Tailscale.
+- A helper-backed remote session has not been tried live: it needs a signed-in helper node
+  and a peer that accepts SSH.
