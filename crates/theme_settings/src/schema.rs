@@ -239,7 +239,8 @@ pub fn theme_colors_refinement(
     status_colors: &StatusColorsRefinement,
     is_light: bool,
 ) -> ThemeColorsRefinement {
-    let parse = |color: &Option<settings::ThemeColor>| color.as_ref().and_then(|c| try_parse_color(c).ok());
+    let parse =
+        |color: &Option<settings::ThemeColor>| color.as_ref().and_then(|c| try_parse_color(c).ok());
     let border = this
         .border
         .as_ref()
@@ -879,19 +880,31 @@ pub fn theme_colors_refinement(
             .as_ref()
             .and_then(|color| try_parse_color(color).ok()),
         // NewVim keys fall back to the nearest standard key, so any theme draws the new screens.
-        newvim_desk_background: parse(&this.newvim_desk_background).or_else(|| parse(&this.background)),
-        newvim_well_background: parse(&this.newvim_well_background).or_else(|| parse(&this.editor_background)),
-        newvim_cartridge_background: parse(&this.newvim_cartridge_background).or_else(|| parse(&this.element_background)),
-        newvim_cartridge_border: parse(&this.newvim_cartridge_border).or_else(|| parse(&this.border)),
-        newvim_title_foreground: parse(&this.newvim_title_foreground).or_else(|| parse(&this.text_accent)),
-        newvim_key_chip_background: parse(&this.newvim_key_chip_background).or_else(|| parse(&this.element_background)),
-        newvim_key_chip_foreground: parse(&this.newvim_key_chip_foreground).or_else(|| parse(&this.text_muted)),
-        newvim_key_chip_border: parse(&this.newvim_key_chip_border).or_else(|| parse(&this.border_variant)),
-        newvim_scanline: parse(&this.newvim_scanline).or_else(|| parse(&this.text_accent).map(|c| c.alpha(0.3))),
-        newvim_bezel_background: parse(&this.newvim_bezel_background).or_else(|| parse(&this.surface_background)),
+        newvim_desk_background: parse(&this.newvim_desk_background)
+            .or_else(|| parse(&this.background)),
+        newvim_well_background: parse(&this.newvim_well_background)
+            .or_else(|| parse(&this.editor_background)),
+        newvim_cartridge_background: parse(&this.newvim_cartridge_background)
+            .or_else(|| parse(&this.element_background)),
+        newvim_cartridge_border: parse(&this.newvim_cartridge_border)
+            .or_else(|| parse(&this.border)),
+        newvim_title_foreground: parse(&this.newvim_title_foreground)
+            .or_else(|| parse(&this.text_accent)),
+        newvim_key_chip_background: parse(&this.newvim_key_chip_background)
+            .or_else(|| parse(&this.element_background)),
+        newvim_key_chip_foreground: parse(&this.newvim_key_chip_foreground)
+            .or_else(|| parse(&this.text_muted)),
+        newvim_key_chip_border: parse(&this.newvim_key_chip_border)
+            .or_else(|| parse(&this.border_variant)),
+        newvim_scanline: parse(&this.newvim_scanline)
+            .or_else(|| parse(&this.text_accent).map(|c| c.alpha(0.3))),
+        newvim_bezel_background: parse(&this.newvim_bezel_background)
+            .or_else(|| parse(&this.surface_background)),
         newvim_bezel_foreground: parse(&this.newvim_bezel_foreground).or_else(|| parse(&this.text)),
-        newvim_crt_background: parse(&this.newvim_crt_background).or_else(|| parse(&this.editor_background)),
-        newvim_changed_line_background: parse(&this.newvim_changed_line_background).or_else(|| parse(&this.editor_document_highlight_write_background)),
+        newvim_crt_background: parse(&this.newvim_crt_background)
+            .or_else(|| parse(&this.editor_background)),
+        newvim_changed_line_background: parse(&this.newvim_changed_line_background)
+            .or_else(|| parse(&this.editor_document_highlight_write_background)),
     }
 }
 

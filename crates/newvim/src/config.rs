@@ -444,7 +444,7 @@ mod tests {
         );
         assert_eq!(
             theme_settings.theme.name(Appearance::Light).0.as_ref(),
-            "One Light"
+            "NewVim Arcade Light"
         );
     }
 }

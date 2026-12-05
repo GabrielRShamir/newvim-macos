@@ -16,7 +16,7 @@ DARK = dict(
     ink="#0f0d11", editor="#141217", surface="#1b181e", elevated="#241f27",
     hover="#2c2630", active="#372f3a", border="#2f2832", border_variant="#231e26",
     text="#e2e2e8", text_muted="#a3a1ad", text_dim="#6f6c7a", editor_fg="#cfcfd8",
-    line_number="#4c4853", active_line="#1c1920", punct="#8a8794",
+    line_number="#777381", active_line="#1c1920", punct="#8a8794",
     amber="#fcb43c", amber_deep="#f0a818", gold="#fcd848", gold_fill="#fcd848", amber_fill="#fcb43c", pill_ink="#0f0d11",
     crimson="#e0485e", crimson_deep="#a81830",
     green="#5fd16a", vim_green="#007818", cyan="#6cc4d8", silver="#cccccc", white="#f5f5f7",
@@ -37,7 +37,7 @@ LIGHT = dict(
     ink="#eceaf0", editor="#fbfafc", surface="#f3f2f6", elevated="#ffffff",
     hover="#e7e5ec", active="#dcd9e3", border="#d3d0da", border_variant="#e4e2e9",
     text="#1d1a22", text_muted="#55525e", text_dim="#7a7682", editor_fg="#2a2730",
-    line_number="#a9a5b1", active_line="#f1eff5", punct="#6c6875",
+    line_number="#8b8794", active_line="#f1eff5", punct="#6c6875",
     amber="#8f5300", amber_deep="#7d4800", gold="#7a6000", gold_fill="#fcd848", amber_fill="#fcb43c", pill_ink="#1a1206",
     crimson="#b3122e", crimson_deep="#a81830",
     green="#1b7628", vim_green="#007818", cyan="#0b6a80", silver="#5a5866", white="#ffffff",
@@ -203,7 +203,7 @@ def check(name, T, style):
     # WCAG: body text 4.5:1, comments and dim UI 3:1, on the editor background.
     for key in ("text", "text_muted", "editor_fg", "amber", "amber_deep", "crimson", "green", "cyan", "gold", "violet"):
         need(4.5, key, "editor", "text on editor")
-    for key in ("text_dim", "punct"):
+    for key in ("text_dim", "punct", "line_number"):
         need(3.0, key, "editor", "dim text on editor")
     # Mode pills are small bold text, so hold them to 4.5:1 as well.
     for mode, (bg_, fg_) in PILLS.items():
