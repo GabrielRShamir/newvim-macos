@@ -4332,6 +4332,25 @@ mod tests {
         );
     }
 
+    /// A process spawned through the PTY sees the NewVim markers (D023) and the
+    /// same `TERM`/`COLORTERM` as before the engine swap.
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn test_spawned_shell_sees_newvim_terminal_env(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+
+        let terminal = build_test_terminal_with_arguments(
+            cx,
+            "/bin/sh".to_string(),
+            vec![
+                "-c".to_string(),
+                "echo \"$TERM_PROGRAM|$NEWVIM_TERM|$ZED_TERM|$TERM|$COLORTERM\"".to_string(),
+            ],
+        )
+        .await;
+        assert_content_eventually(&terminal, "newvim|true|true|xterm-256color|truecolor", cx).await;
+    }
+
     /// A background job that keeps the PTY open must not delay the exit event.
     /// (macOS hangs the PTY up when the shell exits, so this only bites on Linux.)
     #[cfg(unix)]
