@@ -94,18 +94,24 @@ impl LogicalLine {
             .unwrap_or(' ')
     }
 
-    pub(super) fn cell_is_wide(&self, index: usize) -> bool {
-        self.cells[index].wide
+    /// Last grid point of the cell at `index`: a wide char ends on its spacer.
+    pub(super) fn cell_end(&self, index: usize) -> Point {
+        let cell = &self.cells[index];
+        Point::new(cell.point.line, cell.point.column + cell.wide as usize)
     }
 
-    fn point_at(&self, byte: usize) -> Point {
-        let index = self.cells.partition_point(|cell| cell.byte <= byte);
-        self.cells[index.saturating_sub(1)].point
+    fn index_at(&self, byte: usize) -> usize {
+        self.cells
+            .partition_point(|cell| cell.byte <= byte)
+            .saturating_sub(1)
     }
 
     /// Grid range covering the text bytes `bytes` (non-empty).
     pub(super) fn range(&self, bytes: StdRange<usize>) -> Range {
-        Range::new(self.point_at(bytes.start), self.point_at(bytes.end - 1))
+        Range::new(
+            self.cells[self.index_at(bytes.start)].point,
+            self.cell_end(self.index_at(bytes.end - 1)),
+        )
     }
 }
 
@@ -185,7 +191,7 @@ pub(super) fn find_from_grid_point(
         Some((
             link.uri().to_owned(),
             true,
-            Range::new(line.cells[start].point, line.cells[end].point),
+            Range::new(line.cells[start].point, line.cell_end(end)),
         ))
     } else {
         let hovered_byte = line.cells[hovered].byte;
@@ -454,6 +460,7 @@ fn path_match(
 #[cfg(test)]
 mod tests {
     use crate::terminal_settings::TerminalSettings;
+    use crate::wezterm::{EngineTermLock, OutputParser, tests::test_term, visible_cells};
 
     use super::*;
     use regex::Regex;
@@ -610,18 +617,46 @@ mod tests {
         }
     }
 
-    // job 0064 item 2: this grid harness drives Alacritty's `Term` directly; port it
-    // to the wezterm engine. Until then these hyperlink cases are compiled out.
-    #[cfg(any())]
-    mod alacritty_grid_harness {
+    #[test]
+    fn osc8_hyperlink_covers_the_linked_cells() {
+        let term = test_term(20, 3);
+        let mut term = term.lock();
+        OutputParser::new().advance(
+            &mut term,
+            b"go \x1b]8;;https://example.com/a\x1b\\he\xe4\xbe\x8b\x1b]8;;\x1b\\ x",
+        );
+        let mut searches = RegexSearches::default();
+        let mut find = |column| {
+            find_from_grid_point(
+                &term,
+                Point::new(0, column),
+                &mut searches,
+                PathStyle::local(),
+            )
+        };
+        // The link ends on the wide char's spacer.
+        let expected = HyperlinkMatch {
+            text: "https://example.com/a".into(),
+            is_url: true,
+            range: Range::new(Point::new(0, 3), Point::new(0, 6)),
+        };
+        assert_eq!(find(3), Some(expected.clone()));
+        assert_eq!(find(6), Some(expected));
+        assert_eq!(find(1), None);
+        assert_eq!(find(8), None);
+    }
+
+    /// Feeds marked-up lines into a terminal and checks the link found at the hovered cell.
+    mod grid_harness {
         use super::*;
-        use std::{cell::RefCell, ops::RangeInclusive, path::PathBuf, rc::Rc};
+        use settings::SettingsContent;
+        use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc};
         use url::Url;
         use util::paths::PathWithPosition;
 
         macro_rules! test_hyperlink {
         ($($lines:expr),+; $hyperlink_kind:ident) => { {
-            use crate::alacritty::hyperlinks::tests::line_cells_count;
+            use crate::wezterm::hyperlinks::tests::grid_harness::line_cells_count;
             use std::cmp;
 
             let test_lines = vec![$($lines),+];
@@ -635,7 +670,7 @@ mod tests {
                 // This avoids tabs at end of lines causing whitespace-eating line wraps...
                 vec![longest_line_cells + 1]
             } else {
-                // Alacritty has issues with 2 columns, use 3 as the minimum for now.
+                // Alacritty had issues with 2 columns; 3 stays the minimum.
                 vec![3, longest_line_cells / 2, longest_line_cells + 1]
             };
             test_hyperlink!(
@@ -647,7 +682,7 @@ mod tests {
         } };
 
         ($columns:expr; $total_cells:expr; $lines:expr; $hyperlink_kind:ident) => { {
-            use crate::alacritty::hyperlinks::tests::{ test_hyperlink, HyperlinkKind };
+            use crate::wezterm::hyperlinks::tests::grid_harness::{ test_hyperlink, HyperlinkKind };
 
             let source_location = format!("{}:{}", std::file!(), std::line!());
             for columns in $columns {
@@ -1124,33 +1159,27 @@ mod tests {
 
             mod perf {
                 use super::super::*;
-                use crate::TerminalSettings;
-                use alacritty_terminal::{
-                    event::VoidListener,
-                    grid::Scroll,
-                    index::{Column, Point as AlacPoint},
-                    term::{Term, test::mock_term},
-                };
-                use settings::{self, Settings, SettingsContent};
-                use std::{cell::RefCell, rc::Rc};
                 use util_macros::perf;
 
+                /// One row per `\n`-separated line, each cut at its `\r`, like
+                /// Alacritty's `mock_term`; long lines wrap at 1024 columns.
                 fn build_test_term(
                     line: &str,
                     repeat: usize,
                     hover_offset_column: usize,
-                ) -> (Term<VoidListener>, AlacPoint) {
+                ) -> (Arc<EngineTermLock>, Point) {
                     let content = line.repeat(repeat);
-                    let mut term = mock_term(&content);
-                    term.resize(TermSize {
-                        columns: 1024,
-                        screen_lines: 10,
-                    });
-                    term.scroll_display(Scroll::Top);
-                    let point = AlacPoint::new(
-                        Line(term.topmost_line().0 + 3),
-                        Column(hover_offset_column),
-                    );
+                    let rows = content
+                        .split('\n')
+                        .map(|row| row.split('\r').next().unwrap_or_default())
+                        .collect::<Vec<_>>()
+                        .join("\r\n");
+                    let term = test_term(1024, 10);
+                    let point = {
+                        let mut term = term.lock();
+                        OutputParser::new().advance(&mut term, rows.as_bytes());
+                        Point::new(term.topmost_line() + 3, hover_offset_column)
+                    };
                     (term, point)
                 }
 
@@ -1158,7 +1187,7 @@ mod tests {
                 pub fn cargo_hyperlink_benchmark() {
                     const LINE: &str = "    Compiling terminal v0.1.0 (/Hyperlinks/Bench/Source/zed-hyperlinks/crates/terminal)\r\n";
                     thread_local! {
-                        static TEST_TERM_AND_POINT: (Term<VoidListener>, AlacPoint) =
+                        static TEST_TERM_AND_POINT: (Arc<EngineTermLock>, Point) =
                             build_test_term(LINE, 500, 50);
                     }
                     TEST_TERM_AND_POINT.with(|(term, point)| {
@@ -1176,7 +1205,7 @@ mod tests {
                 pub fn rust_hyperlink_benchmark() {
                     const LINE: &str = "    --> /Hyperlinks/Bench/Source/zed-hyperlinks/crates/terminal/terminal.rs:1000:42\r\n";
                     thread_local! {
-                        static TEST_TERM_AND_POINT: (Term<VoidListener>, AlacPoint) =
+                        static TEST_TERM_AND_POINT: (Arc<EngineTermLock>, Point) =
                             build_test_term(LINE, 500, 50);
                     }
                     TEST_TERM_AND_POINT.with(|(term, point)| {
@@ -1194,7 +1223,7 @@ mod tests {
                 pub fn ls_hyperlink_benchmark() {
                     const LINE: &str = "Cargo.toml        experiments        notebooks        rust-toolchain.toml    tooling\r\n";
                     thread_local! {
-                        static TEST_TERM_AND_POINT: (Term<VoidListener>, AlacPoint) =
+                        static TEST_TERM_AND_POINT: (Arc<EngineTermLock>, Point) =
                             build_test_term(LINE, 500, 60);
                     }
                     TEST_TERM_AND_POINT.with(|(term, point)| {
@@ -1257,7 +1286,7 @@ mod tests {
 987, 552, -835, -912, -861, 254, 560, 124, 145, 798, 178, 476, 138, -311, 151, -907, -886, -592, 728, -43, -489, 873, -422, -439, -489, 375, -703, -459, 338, 418, -25, 332, -454, 730, -604, -800, 37, -172, -197, -568, -563, -332, 228, -182, 994, -123, 444, -567, 98, 78, 0, -504, -150, 88, -936, 199, -651, -776, 192, 46, 526, -727, -991, 534, -659, -738, 256, -894, 965, -76, 816, 435, -418, 800, 838, 67, -733, 570, 112, -514, -416\r\
 ";
                     thread_local! {
-                        static TEST_TERM_AND_POINT: (Term<VoidListener>, AlacPoint) =
+                        static TEST_TERM_AND_POINT: (Arc<EngineTermLock>, Point) =
                             build_test_term(&LINE, 5, 50);
                     }
                     TEST_TERM_AND_POINT.with(|(term, point)| {
@@ -1291,7 +1320,7 @@ mod tests {
 ...............................................E.\r\
 ";
                     thread_local! {
-                        static TEST_TERM_AND_POINT: (Term<VoidListener>, AlacPoint) =
+                        static TEST_TERM_AND_POINT: (Arc<EngineTermLock>, Point) =
                             build_test_term(&LINE, 5, 50);
                     }
                     TEST_TERM_AND_POINT.with(|(term, point)| {
@@ -1306,8 +1335,8 @@ mod tests {
                 }
 
                 pub fn find_from_grid_point_bench(
-                    term: &Term<VoidListener>,
-                    point: AlacPoint,
+                    term: &EngineTermLock,
+                    point: Point,
                 ) -> Option<HyperlinkMatch> {
                     const PATH_HYPERLINK_TIMEOUT: Duration = Duration::from_millis(1000);
 
@@ -1329,7 +1358,7 @@ mod tests {
 
                     TEST_REGEX_SEARCHES.with(|regex_searches| {
                         find_from_grid_point(
-                            &term,
+                            &term.lock(),
                             point,
                             &mut regex_searches.borrow_mut(),
                             PathStyle::local(),
@@ -1491,22 +1520,23 @@ mod tests {
         }
 
         struct ExpectedHyperlink {
-            hovered_grid_point: AlacPoint,
+            hovered_grid_point: Point,
             hovered_char: char,
             hyperlink_kind: HyperlinkKind,
             iri_or_path: String,
             row: Option<u32>,
             column: Option<u32>,
-            hyperlink_match: RangeInclusive<AlacPoint>,
+            hyperlink_match: Range,
         }
 
         /// Converts to Windows style paths on Windows, like path!(), but at runtime for improved test
         /// readability.
         fn build_term_from_test_lines<'a>(
             hyperlink_kind: HyperlinkKind,
-            term_size: TermSize,
+            columns: usize,
+            screen_lines: usize,
             test_lines: impl Iterator<Item = &'a str>,
-        ) -> (Term<VoidListener>, ExpectedHyperlink) {
+        ) -> (Arc<EngineTermLock>, ExpectedHyperlink) {
             #[derive(Default, Eq, PartialEq)]
             enum HoveredState {
                 #[default]
@@ -1520,7 +1550,7 @@ mod tests {
                 #[default]
                 MatchScan,
                 MatchNextChar,
-                Match(AlacPoint),
+                Match(Point),
                 Done,
             }
 
@@ -1529,7 +1559,7 @@ mod tests {
                 #[default]
                 PathScan,
                 PathNextChar,
-                Path(AlacPoint),
+                Path(Point),
                 RowScan,
                 Row(String),
                 ColumnScan,
@@ -1537,55 +1567,45 @@ mod tests {
                 Done,
             }
 
-            fn prev_input_point_from_term(term: &Term<VoidListener>) -> AlacPoint {
-                let grid = term.grid();
-                let cursor = &grid.cursor;
-                let mut point = cursor.point;
-
-                if !cursor.input_needs_wrap {
-                    point = point.sub(term, Boundary::Grid, 1);
-                }
-
-                if grid.index(point).flags.contains(Flags::WIDE_CHAR_SPACER) {
-                    point.column -= 1;
-                }
-
-                point
-            }
-
+            /// A wide char ends on its spacer. WezTerm leaves a wide char that lands in
+            /// the last column there without one, so that one ends on itself.
             fn end_point_from_prev_input_point(
-                term: &Term<VoidListener>,
-                prev_input_point: AlacPoint,
-            ) -> AlacPoint {
-                if term
-                    .grid()
-                    .index(prev_input_point)
-                    .flags
-                    .contains(Flags::WIDE_CHAR)
-                {
-                    prev_input_point.add(term, Boundary::Grid, 1)
+                term: &EngineTerm,
+                prev_input_point: Point,
+            ) -> Point {
+                let cell = &term.row_cells(prev_input_point.line)[prev_input_point.column];
+                if cell.flags & WIDE_CHAR != 0 {
+                    Point::new(prev_input_point.line, prev_input_point.column + 1)
                 } else {
                     prev_input_point
                 }
             }
 
-            fn process_input(term: &mut Term<VoidListener>, c: char) {
-                match c {
-                    '\t' => term.put_tab(1),
-                    c => term.input(c),
+            /// Inputs `c` and returns the cell it landed in: where the cursor was, or
+            /// the start of the next row when the char wrapped.
+            fn process_input(term: &mut EngineTerm, c: char) -> Point {
+                let before = term.term.cursor_pos();
+                OutputParser::new().advance(term, c.encode_utf8(&mut [0; 4]).as_bytes());
+                let after = term.term.cursor_pos();
+                if after.y == before.y {
+                    Point::new(before.y as i32, before.x)
+                } else {
+                    Point::new(after.y as i32, 0)
                 }
             }
 
-            let mut hovered_grid_point: Option<AlacPoint> = None;
-            let mut hyperlink_match = AlacPoint::default()..=AlacPoint::default();
+            let term_lock = test_term(columns, screen_lines);
+            let mut term = term_lock.lock();
+            let term = &mut *term;
+            let mut hovered_grid_point: Option<Point> = None;
+            let mut hyperlink_match = Range::new(Point::new(0, 0), Point::new(0, 0));
             let mut iri_or_path = String::default();
             let mut row = None;
             let mut column = None;
-            let mut prev_input_point = AlacPoint::default();
+            let mut prev_input_point = Point::new(0, 0);
             let mut hovered_state = HoveredState::default();
             let mut match_state = MatchState::default();
             let mut captures_state = CapturesState::default();
-            let mut term = Term::new(Config::default(), &term_size, VoidListener);
 
             for text in test_lines {
                 let chars: Box<dyn Iterator<Item = char>> =
@@ -1602,8 +1622,10 @@ mod tests {
                         }
                         '👈' => {
                             hovered_grid_point =
-                                Some(prev_input_point.add(&term, Boundary::Grid, 1));
+                                Some(end_point_from_prev_input_point(term, prev_input_point));
                         }
+                        // A newline inside a test line is not input, as with Alacritty's `input`.
+                        '\n' => {}
                         '«' | '»' => {
                             captures_state = match captures_state {
                                 CapturesState::PathScan => CapturesState::PathNextChar,
@@ -1611,9 +1633,10 @@ mod tests {
                                     panic!("Should have been handled by char input")
                                 }
                                 CapturesState::Path(start_point) => {
-                                    iri_or_path = term.bounds_to_string(
+                                    iri_or_path = crate::wezterm::bounds_to_string(
+                                        term,
                                         start_point,
-                                        end_point_from_prev_input_point(&term, prev_input_point),
+                                        end_point_from_prev_input_point(term, prev_input_point),
                                     );
                                     CapturesState::RowScan
                                 }
@@ -1639,8 +1662,10 @@ mod tests {
                                     panic!("Should have been handled by char input")
                                 }
                                 MatchState::Match(start_point) => {
-                                    hyperlink_match = start_point
-                                        ..=end_point_from_prev_input_point(&term, prev_input_point);
+                                    hyperlink_match = Range::new(
+                                        start_point,
+                                        end_point_from_prev_input_point(term, prev_input_point),
+                                    );
                                     MatchState::Done
                                 }
                                 MatchState::Done => {
@@ -1665,13 +1690,11 @@ mod tests {
                             if is_windows_abs_path_start {
                                 // Convert Unix abs path start into Windows abs path start so that the
                                 // same test can be used for both OSes.
-                                term.input('C');
-                                prev_input_point = prev_input_point_from_term(&term);
-                                term.input(':');
-                                process_input(&mut term, c);
+                                prev_input_point = process_input(term, 'C');
+                                process_input(term, ':');
+                                process_input(term, c);
                             } else {
-                                process_input(&mut term, c);
-                                prev_input_point = prev_input_point_from_term(&term);
+                                prev_input_point = process_input(term, c);
                             }
 
                             if hovered_state == HoveredState::HoveredNextChar {
@@ -1687,7 +1710,7 @@ mod tests {
                         }
                     }
                 }
-                term.move_down_and_cr(1);
+                OutputParser::new().advance(term, b"\r\n");
             }
 
             if hyperlink_kind == HyperlinkKind::FileIri {
@@ -1701,9 +1724,9 @@ mod tests {
             }
 
             let hovered_grid_point = hovered_grid_point.expect("Missing hovered point (👉 or 👈)");
-            let hovered_char = term.grid().index(hovered_grid_point).c;
+            let hovered_char = term.row_cells(hovered_grid_point.line)[hovered_grid_point.column].c;
             (
-                term,
+                term_lock.clone(),
                 ExpectedHyperlink {
                     hovered_grid_point,
                     hovered_char,
@@ -1734,14 +1757,14 @@ mod tests {
         }
 
         struct CheckHyperlinkMatch<'a> {
-            term: &'a Term<VoidListener>,
+            term: &'a EngineTerm,
             expected_hyperlink: &'a ExpectedHyperlink,
             source_location: &'a str,
         }
 
         impl<'a> CheckHyperlinkMatch<'a> {
             fn new(
-                term: &'a Term<VoidListener>,
+                term: &'a EngineTerm,
                 expected_hyperlink: &'a ExpectedHyperlink,
                 source_location: &'a str,
             ) -> Self {
@@ -1755,10 +1778,10 @@ mod tests {
             fn check_path_with_position_and_match(
                 &self,
                 path_with_position: PathWithPosition,
-                hyperlink_match: &Match,
+                hyperlink_match: &Range,
             ) {
                 let format_path_with_position_and_match =
-                    |path_with_position: &PathWithPosition, hyperlink_match: &Match| {
+                    |path_with_position: &PathWithPosition, hyperlink_match: &Range| {
                         let mut result =
                             format!("Path = «{}»", path_with_position.path.to_string_lossy());
                         if let Some(row) = path_with_position.row {
@@ -1799,8 +1822,8 @@ mod tests {
                 );
             }
 
-            fn check_iri_and_match(&self, iri: String, hyperlink_match: &Match) {
-                let format_iri_and_match = |iri: &String, hyperlink_match: &Match| {
+            fn check_iri_and_match(&self, iri: String, hyperlink_match: &Range) {
+                let format_iri_and_match = |iri: &String, hyperlink_match: &Range| {
                     format!(
                         "Url = «{iri}», at grid cells {}",
                         Self::format_hyperlink_match(hyperlink_match)
@@ -1827,13 +1850,13 @@ mod tests {
                 );
             }
 
-            fn format_hyperlink_match(hyperlink_match: &Match) -> String {
+            fn format_hyperlink_match(hyperlink_match: &Range) -> String {
                 format!(
                     "({}, {})..=({}, {})",
-                    hyperlink_match.start().line.0,
-                    hyperlink_match.start().column.0,
-                    hyperlink_match.end().line.0,
-                    hyperlink_match.end().column.0
+                    hyperlink_match.start().line,
+                    hyperlink_match.start().column,
+                    hyperlink_match.end().line,
+                    hyperlink_match.end().column
                 )
             }
 
@@ -1850,7 +1873,7 @@ mod tests {
                         first_header_row.push_str(&format!("{:>10}", (index / 10)));
                     }
                     second_header_row += &remainder.to_string();
-                    if index == self.expected_hyperlink.hovered_grid_point.column.0 {
+                    if index == self.expected_hyperlink.hovered_grid_point.column {
                         marker_header_row.push('↓');
                     } else {
                         marker_header_row.push(' ');
@@ -1866,13 +1889,11 @@ mod tests {
                 result += &format!("      [{}]\n", second_header_row);
                 result += &format!("       {}", marker_header_row);
 
-                for cell in self
-                    .term
-                    .renderable_content()
-                    .display_iter
-                    .filter(|cell| !cell.flags.intersects(WIDE_CHAR_SPACERS))
+                for cell in visible_cells(self.term)
+                    .into_iter()
+                    .filter(|cell| !cell.is_wide_char_spacer())
                 {
-                    if cell.point.column.0 == 0 {
+                    if cell.point.column == 0 {
                         let prefix =
                             if cell.point.line == self.expected_hyperlink.hovered_grid_point.line {
                                 '→'
@@ -1882,7 +1903,7 @@ mod tests {
                         result += &format!("\n{prefix}[{:>3}] ", cell.point.line.to_string());
                     }
 
-                    match cell.c {
+                    match cell.character() {
                         '\t' => result.push(' '),
                         c => result.push(c),
                     }
@@ -1928,30 +1949,35 @@ mod tests {
                     });
             }
 
-            let term_size = TermSize::new(columns, total_cells / columns + 2);
-            let (term, expected_hyperlink) =
-                build_term_from_test_lines(hyperlink_kind, term_size, test_lines);
+            // A row for every wrap and line break, so nothing scrolls into history.
+            let test_lines = test_lines.collect::<Vec<_>>();
+            let screen_lines = total_cells / columns + test_lines.len() + 1;
+            let (term, expected_hyperlink) = build_term_from_test_lines(
+                hyperlink_kind,
+                columns,
+                screen_lines,
+                test_lines.into_iter(),
+            );
+            let term = &*term.lock();
             let hyperlink_found = TEST_REGEX_SEARCHES.with(|regex_searches| {
                 find_from_grid_point(
-                    &term,
+                    term,
                     expected_hyperlink.hovered_grid_point,
                     &mut regex_searches.borrow_mut(),
                     PathStyle::local(),
                 )
             });
             let check_hyperlink_match =
-                CheckHyperlinkMatch::new(&term, &expected_hyperlink, source_location);
+                CheckHyperlinkMatch::new(term, &expected_hyperlink, source_location);
             match hyperlink_found {
                 Some(hyperlink) if !hyperlink.is_url => {
-                    let hyperlink_match = hyperlink.range.to_alacritty();
                     check_hyperlink_match.check_path_with_position_and_match(
                         PathWithPosition::parse_str(&hyperlink.text),
-                        &hyperlink_match,
+                        &hyperlink.range,
                     );
                 }
                 Some(hyperlink) => {
-                    let hyperlink_match = hyperlink.range.to_alacritty();
-                    check_hyperlink_match.check_iri_and_match(hyperlink.text, &hyperlink_match);
+                    check_hyperlink_match.check_iri_and_match(hyperlink.text, &hyperlink.range);
                 }
                 None => {
                     if expected_hyperlink.hyperlink_match.start()

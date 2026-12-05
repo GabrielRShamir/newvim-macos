@@ -7,6 +7,7 @@
 
 use std::{
     borrow::Cow,
+    cell::RefCell,
     io::{self, Read as _, Write as _},
     ops::RangeInclusive,
     path::PathBuf,
@@ -49,6 +50,7 @@ pub(super) type EngineHyperlink = Arc<WezHyperlink>;
 pub(super) type EngineSearch = Regex;
 
 const SEMANTIC_ESCAPE_CHARS: &str = ",│`|:\"' ()[]{}<>\t─";
+const BRACKET_PAIRS: [(char, char); 4] = [('(', ')'), ('[', ']'), ('{', '}'), ('<', '>')];
 
 const BOLD: u16 = 1;
 const DIM: u16 = 1 << 1;
@@ -938,12 +940,7 @@ fn semantic_range(term: &EngineTerm, start: Point, end: Point) -> (Point, Point)
     while right + 1 < end_line.cells.len() && !is_semantic_escape(end_line.cell_char(right + 1)) {
         right += 1;
     }
-    let mut end_point = end_line.cells[right].point;
-    // A wide char's spacer belongs to it.
-    if end_line.cell_is_wide(right) {
-        end_point.column += 1;
-    }
-    (start_line.cells[left].point, end_point)
+    (start_line.cells[left].point, end_line.cell_end(right))
 }
 
 pub(super) fn selection_text(term: &EngineTerm) -> Option<String> {
@@ -975,11 +972,16 @@ fn bounds_to_string(term: &EngineTerm, start: Point, end: Point) -> String {
             {
                 first -= 1;
             }
-            let line_length = cells
-                .iter()
-                .rposition(|cell| cell.c != ' ' || cell.extra.is_some())
-                .map_or(0, |index| index + 1)
-                .min(last + 1);
+            // Blanks before a soft wrap are text; only a row's real end is trimmed.
+            let line_length = if row.last_cell_was_wrapped() {
+                columns
+            } else {
+                cells
+                    .iter()
+                    .rposition(|cell| cell.c != ' ' || cell.extra.is_some())
+                    .map_or(0, |index| index + 1)
+            }
+            .min(last + 1);
             for cell in cells.get(first..line_length).into_iter().flatten() {
                 if cell.flags & WIDE_CHAR_SPACER == 0 {
                     text.push(cell.c);
@@ -1034,77 +1036,236 @@ pub(super) fn vi_motion(term: &mut EngineTerm, motion: ViMotion) {
         return;
     };
     let point = term.clamp(term.from_stable(vi_cursor));
-    let cells = term.row_cells(point.line);
-    let occupied = |cell: &EngineCell| cell.c != ' ' && cell.flags & WIDE_CHAR_SPACER == 0;
-    let first_occupied = cells.iter().position(occupied).unwrap_or(0);
-    let last_occupied = cells.iter().rposition(occupied).unwrap_or(0);
-    let top = -(display_offset(term) as i32);
-    let is_blank_line = |line: i32| term.row_cells(line).iter().all(|cell| cell.c == ' ');
-
-    let new_point = match motion {
-        ViMotion::Up => Point::new(point.line - 1, point.column),
-        ViMotion::Down => Point::new(point.line + 1, point.column),
-        ViMotion::Left => Point::new(point.line, point.column.saturating_sub(1)),
-        ViMotion::Right => Point::new(point.line, point.column + 1),
-        ViMotion::First => Point::new(point.line, 0),
-        ViMotion::Last => Point::new(point.line, last_occupied),
-        ViMotion::FirstOccupied => Point::new(point.line, first_occupied),
-        ViMotion::High => Point::new(top, 0),
-        ViMotion::Middle => Point::new(top + term.bottommost_line() / 2, 0),
-        ViMotion::Low => Point::new(top + term.bottommost_line(), 0),
-        // shortcut: word motions stay on the current row and split on whitespace;
-        // port Alacritty's semantic, line-crossing motions in job 0064 item 2.
-        ViMotion::WordRight => {
-            let mut column = point.column;
-            while column < cells.len() && occupied(&cells[column]) {
-                column += 1;
-            }
-            while column < cells.len() && !occupied(&cells[column]) {
-                column += 1;
-            }
-            Point::new(point.line, column.min(last_occupied.max(point.column)))
-        }
-        ViMotion::WordRightEnd => {
-            let mut column = point.column + 1;
-            while column < cells.len() && !occupied(&cells[column]) {
-                column += 1;
-            }
-            while column + 1 < cells.len() && occupied(&cells[column + 1]) {
-                column += 1;
-            }
-            Point::new(point.line, column)
-        }
-        ViMotion::WordLeft => {
-            let mut column = point.column;
-            while column > 0 && !occupied(&cells[column - 1]) {
-                column -= 1;
-            }
-            while column > 0 && occupied(&cells[column - 1]) {
-                column -= 1;
-            }
-            Point::new(point.line, column)
-        }
-        // shortcut: no bracket matching yet (job 0064 item 2).
-        ViMotion::Bracket => point,
-        ViMotion::ParagraphUp => {
-            let mut line = point.line - 1;
-            while line > term.topmost_line() && !is_blank_line(line) {
-                line -= 1;
-            }
-            Point::new(line, 0)
-        }
-        ViMotion::ParagraphDown => {
-            let mut line = point.line + 1;
-            while line < term.bottommost_line() && !is_blank_line(line) {
-                line += 1;
-            }
-            Point::new(line, 0)
-        }
-    };
-    let new_point = term.clamp(new_point);
+    let new_point = term.clamp(vi_motion_target(term, point, motion));
     term.vi_cursor = Some(term.to_stable(new_point));
     scroll_to_point(term, new_point);
     update_selection_to_vi_cursor(term);
+}
+
+/// Where `motion` takes a vi cursor at `point`; a port of Alacritty's `ViModeCursor::motion`.
+fn vi_motion_target(term: &EngineTerm, point: Point, motion: ViMotion) -> Point {
+    let last_column = term.columns() - 1;
+    let (top, bottom) = (term.topmost_line(), term.bottommost_line());
+    let display_top = -(display_offset(term) as i32);
+
+    // Motions walk cell by cell, so keep the last converted row.
+    let row = RefCell::new((i32::MIN, Vec::new()));
+    let cell = |point: Point| {
+        let mut row = row.borrow_mut();
+        if row.0 != point.line {
+            *row = (point.line, term.row_cells(point.line));
+        }
+        row.1[point.column].clone()
+    };
+    let is_space = |point: Point| {
+        let cell = cell(point);
+        cell.flags & WIDE_CHAR_SPACER == 0 && (cell.c == ' ' || cell.c == '\t')
+    };
+    // Whether the row soft-wraps right after `point`.
+    let is_wrap = |point: Point| point.column == last_column && term.is_wrapped(point.line);
+    let expand_wide = |point: Point, right: bool| {
+        let flags = cell(point).flags;
+        if right && flags & WIDE_CHAR != 0 {
+            Point::new(point.line, (point.column + 1).min(last_column))
+        } else if !right && flags & WIDE_CHAR_SPACER != 0 {
+            Point::new(point.line, point.column - 1)
+        } else {
+            point
+        }
+    };
+    // One cell over, crossing rows, stopping at the ends of the grid.
+    let advance = |point: Point, right: bool| match (right, point.column) {
+        (true, column) if column < last_column => Point::new(point.line, column + 1),
+        (true, _) if point.line < bottom => Point::new(point.line + 1, 0),
+        (false, 0) if point.line > top => Point::new(point.line - 1, last_column),
+        (false, column) => Point::new(point.line, column.saturating_sub(1)),
+        _ => point,
+    };
+    let is_boundary = |point: Point, right: bool| {
+        if right {
+            point.line == bottom && point.column == last_column
+        } else {
+            point.line <= top && point.column == 0
+        }
+    };
+    let first_occupied_in_line = |line: i32| {
+        (0..=last_column)
+            .map(|column| Point::new(line, column))
+            .find(|&point| !is_space(point))
+    };
+    let last_occupied_in_line = |line: i32| {
+        (0..=last_column)
+            .map(|column| Point::new(line, column))
+            .rfind(|&point| !is_space(point))
+    };
+    let first_occupied_column =
+        |line: i32| first_occupied_in_line(line).map_or(0, |point| point.column);
+    let is_clear = |line: i32| {
+        term.row_cells(line).iter().all(|cell| {
+            (cell.c == ' ' || cell.c == '\t')
+                && cell.fg == Color::Named(NamedColor::Foreground)
+                && cell.bg == Color::Named(NamedColor::Background)
+                && cell.flags & (INVERSE | UNDERLINE | UNDERCURL | STRIKEOUT | WRAPLINE) == 0
+                && cell.flags & WIDE_CHAR_SPACER == 0
+                && cell
+                    .extra
+                    .as_ref()
+                    .is_none_or(|extra| extra.zerowidth.is_empty())
+        })
+    };
+
+    match motion {
+        ViMotion::Up => Point::new((point.line - 1).max(top), point.column),
+        ViMotion::Down => Point::new((point.line + 1).min(bottom), point.column),
+        ViMotion::Left => {
+            let point = expand_wide(point, false);
+            let wrap_point = Point::new(point.line - 1, last_column);
+            if point.column == 0 && point.line > top && is_wrap(wrap_point) {
+                wrap_point
+            } else {
+                Point::new(point.line, point.column.saturating_sub(1))
+            }
+        }
+        ViMotion::Right => {
+            let point = expand_wide(point, true);
+            if is_wrap(point) {
+                Point::new(point.line + 1, 0)
+            } else {
+                Point::new(point.line, (point.column + 1).min(last_column))
+            }
+        }
+        ViMotion::First => {
+            let mut point = expand_wide(point, false);
+            while point.column == 0
+                && point.line > top
+                && is_wrap(Point::new(point.line - 1, last_column))
+            {
+                point.line -= 1;
+            }
+            Point::new(point.line, 0)
+        }
+        ViMotion::Last => {
+            let mut point = expand_wide(point, true);
+            let occupied = last_occupied_in_line(point.line).unwrap_or(Point::new(point.line, 0));
+            if point.column < occupied.column {
+                occupied
+            } else if is_wrap(point) {
+                // Jump to the last occupied cell across soft wraps.
+                while is_wrap(point) {
+                    point.line += 1;
+                }
+                last_occupied_in_line(point.line).unwrap_or(point)
+            } else {
+                Point::new(point.line, last_column)
+            }
+        }
+        ViMotion::FirstOccupied => {
+            let point = expand_wide(point, false);
+            let occupied =
+                first_occupied_in_line(point.line).unwrap_or(Point::new(point.line, last_column));
+            if point != occupied {
+                return occupied;
+            }
+            // Already there: jump across soft wraps to the logical line's first occupied cell.
+            let mut found = None;
+            for line in (top..point.line).rev() {
+                if !term.is_wrapped(line) {
+                    break;
+                }
+                found = first_occupied_in_line(line).or(found);
+            }
+            let mut line = point.line;
+            found.unwrap_or_else(|| {
+                loop {
+                    if let Some(occupied) = first_occupied_in_line(line) {
+                        break occupied;
+                    }
+                    let last_cell = Point::new(line, last_column);
+                    if !is_wrap(last_cell) {
+                        break last_cell;
+                    }
+                    line += 1;
+                }
+            })
+        }
+        ViMotion::High => Point::new(display_top, first_occupied_column(display_top)),
+        ViMotion::Middle => {
+            let line = display_top + term.rows() as i32 / 2 - 1;
+            Point::new(line, first_occupied_column(line))
+        }
+        ViMotion::Low => {
+            let line = display_top + bottom;
+            Point::new(line, first_occupied_column(line))
+        }
+        ViMotion::WordLeft | ViMotion::WordRightEnd => {
+            let right = matches!(motion, ViMotion::WordRightEnd);
+            let mut point = expand_wide(point, right);
+            // Skip whitespace until right before a word, then to the word's far edge.
+            for skip_space in [true, false] {
+                let mut next_point = advance(point, right);
+                while !is_boundary(point, right) && is_space(next_point) == skip_space {
+                    point = next_point;
+                    next_point = advance(point, right);
+                }
+            }
+            point
+        }
+        ViMotion::WordRight => {
+            let mut point = expand_wide(point, true);
+            // Skip the rest of this word, then the whitespace after it.
+            for skip_space in [false, true] {
+                while !is_boundary(point, true) && is_space(point) == skip_space {
+                    point = advance(point, true);
+                }
+            }
+            point
+        }
+        ViMotion::Bracket => {
+            let start_char = cell(point).c;
+            let Some((forward, end_char)) = BRACKET_PAIRS.iter().find_map(|&(open, close)| {
+                if open == start_char {
+                    Some((true, close))
+                } else if close == start_char {
+                    Some((false, open))
+                } else {
+                    None
+                }
+            }) else {
+                return point;
+            };
+            // Each further bracket like the starting one hides one closing bracket.
+            let mut skip_pairs = 0;
+            let mut current = point;
+            while !is_boundary(current, forward) {
+                current = advance(current, forward);
+                let c = cell(current).c;
+                if c == end_char && skip_pairs == 0 {
+                    return current;
+                } else if c == start_char {
+                    skip_pairs += 1;
+                } else if c == end_char {
+                    skip_pairs -= 1;
+                }
+            }
+            point
+        }
+        // Skip empty lines to the next paragraph, then the paragraph to its next empty line.
+        ViMotion::ParagraphUp => {
+            let line = (top..point.line)
+                .rev()
+                .skip_while(|&line| is_clear(line))
+                .find(|&line| is_clear(line))
+                .unwrap_or(top);
+            Point::new(line, 0)
+        }
+        ViMotion::ParagraphDown => {
+            let line = (point.line..bottom)
+                .skip_while(|&line| is_clear(line))
+                .find(|&line| is_clear(line))
+                .unwrap_or(bottom);
+            Point::new(line, 0)
+        }
+    }
 }
 
 pub(super) fn update_vi_cursor_for_scroll(term: &mut EngineTerm, scroll: Scroll) {
@@ -1513,7 +1674,7 @@ impl Iterator for RenderableCells {
 mod tests {
     use super::*;
 
-    fn test_term(columns: usize, lines: usize) -> Arc<EngineTermLock> {
+    pub(super) fn test_term(columns: usize, lines: usize) -> Arc<EngineTermLock> {
         let (events_tx, _events_rx) = futures::channel::mpsc::unbounded();
         let bounds = TerminalBounds::new(
             gpui::px(10.),
@@ -1524,7 +1685,7 @@ mod tests {
             ),
         );
         new_term(
-            &pty_term_config(100, SettingsCursorShape::default()),
+            &pty_term_config(1000, SettingsCursorShape::default()),
             bounds,
             events_tx,
             AlternateScroll::On,
@@ -1533,7 +1694,11 @@ mod tests {
     }
 
     fn feed(term: &Arc<EngineTermLock>, bytes: &str) {
-        OutputParser::new().advance(&mut term.lock(), bytes.as_bytes());
+        feed_locked(&mut term.lock(), bytes);
+    }
+
+    fn feed_locked(term: &mut EngineTerm, bytes: &str) {
+        OutputParser::new().advance(term, bytes.as_bytes());
     }
 
     #[test]
@@ -1614,12 +1779,16 @@ mod tests {
     fn wide_chars_get_spacers_and_wrapped_rows_join() {
         let term = test_term(4, 3);
         feed(&term, "例ab cd");
-        let term = term.lock();
+        let mut term = term.lock();
         let cells = term.row_cells(0);
         assert_eq!(cells[0].c, '例');
         assert!(cells[1].flags & WIDE_CHAR_SPACER != 0);
         assert!(term.is_wrapped(0));
         assert_eq!(content_text(&term).trim_end(), "例ab cd");
+
+        // A blank just before the soft wrap is kept.
+        feed_locked(&mut term, "\r\nabc de");
+        assert!(content_text(&term).ends_with("\nabc de"));
     }
 
     #[test]
@@ -1664,6 +1833,148 @@ mod tests {
         assert_eq!(
             matches,
             vec![Range::new(Point::new(0, 2), Point::new(1, 3))]
+        );
+    }
+
+    #[test]
+    fn search_orders_matches_through_scrollback_with_smart_case() {
+        let term = test_term(10, 3);
+        feed(&term, "foo1\r\nbar\r\nFoo2\r\nbaz\r\nfoo3");
+        let mut term = term.lock();
+        let found = |line| Range::new(Point::new(line, 0), Point::new(line, 3));
+        let matches = search_matches(&term, Search::new(r"foo\d").unwrap());
+        assert_eq!(matches, vec![found(-2), found(0), found(2)]);
+        assert_eq!(
+            search_matches(&term, Search::new(r"Foo\d").unwrap()),
+            vec![found(0)]
+        );
+
+        // Going to a match in scrollback brings it into view; the next one scrolls back.
+        scroll_to_point(&mut term, matches[0].start());
+        assert_eq!(display_offset(&term), 2);
+        scroll_to_point(&mut term, matches[2].start());
+        assert_eq!(display_offset(&term), 0);
+    }
+
+    /// Runs `motions` from `start` and returns where the vi cursor lands after each.
+    fn vi_points(term: &mut EngineTerm, start: Point, motions: &[ViMotion]) -> Vec<Point> {
+        if term.vi_cursor.is_none() {
+            toggle_vi_mode(term);
+        }
+        vi_goto_point(term, start);
+        motions
+            .iter()
+            .map(|&motion| {
+                vi_motion(term, motion);
+                cursor(term).point
+            })
+            .collect()
+    }
+
+    // Alacritty's `motion_word`.
+    #[test]
+    fn vi_word_motions() {
+        let term = test_term(20, 20);
+        feed(&term, "a;  a;");
+        assert_eq!(
+            vi_points(
+                &mut term.lock(),
+                Point::new(0, 0),
+                &[
+                    ViMotion::WordRightEnd,
+                    ViMotion::WordRightEnd,
+                    ViMotion::WordLeft,
+                    ViMotion::WordLeft,
+                    ViMotion::WordRight,
+                ],
+            ),
+            [(0, 1), (0, 5), (0, 4), (0, 0), (0, 4)].map(|(line, column)| Point::new(line, column))
+        );
+    }
+
+    #[test]
+    fn vi_word_motions_cross_rows() {
+        let term = test_term(6, 4);
+        // Rows: "ab cde" (wrapped), "fgh", "ij  kl".
+        feed(&term, "ab cdefgh\r\nij  kl");
+        let mut term = term.lock();
+        assert_eq!(
+            vi_points(
+                &mut term,
+                Point::new(0, 0),
+                &[ViMotion::WordRight, ViMotion::WordRight, ViMotion::WordLeft],
+            ),
+            [Point::new(0, 3), Point::new(2, 0), Point::new(0, 3)]
+        );
+        assert_eq!(
+            vi_points(&mut term, Point::new(0, 3), &[ViMotion::WordRightEnd; 2]),
+            [Point::new(1, 2), Point::new(2, 1)]
+        );
+    }
+
+    // Alacritty's `scroll_word`.
+    #[test]
+    fn vi_word_motions_scroll_through_history() {
+        let term = test_term(20, 20);
+        feed(&term, &"\r\n".repeat(24));
+        let mut term = term.lock();
+        assert_eq!(history_size(&term), 5);
+
+        let left = vi_points(&mut term, Point::new(0, 0), &[ViMotion::WordLeft]);
+        assert_eq!(left, [Point::new(-5, 0)]);
+        assert_eq!(display_offset(&term), 5);
+
+        let right = vi_points(&mut term, Point::new(-5, 0), &[ViMotion::WordRight]);
+        assert_eq!(right, [Point::new(19, 19)]);
+        assert_eq!(display_offset(&term), 0);
+    }
+
+    #[test]
+    fn vi_bracket_motion_finds_the_matching_bracket() {
+        let term = test_term(20, 5);
+        feed(&term, "(x[y]\r\n z)");
+        let mut term = term.lock();
+        assert_eq!(
+            vi_points(&mut term, Point::new(0, 0), &[ViMotion::Bracket; 2]),
+            [Point::new(1, 2), Point::new(0, 0)]
+        );
+        assert_eq!(
+            vi_points(&mut term, Point::new(0, 2), &[ViMotion::Bracket; 2]),
+            [Point::new(0, 4), Point::new(0, 2)]
+        );
+        // Not on a bracket, and a bracket without a partner: stay put.
+        assert_eq!(
+            vi_points(&mut term, Point::new(0, 1), &[ViMotion::Bracket]),
+            [Point::new(0, 1)]
+        );
+        feed_locked(&mut term, "\r\n]");
+        assert_eq!(
+            vi_points(&mut term, Point::new(2, 0), &[ViMotion::Bracket]),
+            [Point::new(2, 0)]
+        );
+    }
+
+    #[test]
+    fn vi_line_motions_follow_soft_wraps() {
+        let term = test_term(4, 3);
+        // Rows: "abcd" (wrapped), "ef".
+        feed(&term, "abcdef");
+        let mut term = term.lock();
+        assert_eq!(
+            vi_points(
+                &mut term,
+                Point::new(0, 3),
+                &[ViMotion::Right, ViMotion::Left]
+            ),
+            [Point::new(1, 0), Point::new(0, 3)]
+        );
+        assert_eq!(
+            vi_points(&mut term, Point::new(0, 0), &[ViMotion::Last; 2]),
+            [Point::new(0, 3), Point::new(1, 1)]
+        );
+        assert_eq!(
+            vi_points(&mut term, Point::new(1, 1), &[ViMotion::First; 2]),
+            [Point::new(1, 0), Point::new(0, 0)]
         );
     }
 }
