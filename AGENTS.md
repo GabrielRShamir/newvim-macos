@@ -12,4 +12,4 @@
 
 ## Decisions
 
-- The job board (`bb`, stored on the `botsbox` branch) holds jobs and the owner's decisions. Run `bb decisions .` before starting; they are binding.
+- The job board (`bb`, stored on this machine's local `botsbox` branch, not on GitHub) holds jobs and the owner's decisions. Run `bb decisions .` before starting; they are binding.
