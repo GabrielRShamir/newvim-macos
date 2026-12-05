@@ -315,14 +315,28 @@ impl EngineTerm {
     /// Runs output through the emulator, keeping a scrolled viewport on the same
     /// text.
     fn perform(&mut self, mut actions: Vec<Action>) {
+        const LEAVE_ALT_SCREEN: Mode = Mode::ResetDecPrivateMode(DecPrivateMode::Code(
+            DecPrivateModeCode::ClearAndEnableAlternateScreen,
+        ));
         actions.retain(|action| self.allow_image_source(action));
-        for action in &actions {
-            self.track_modes(action);
-        }
         let alt_screen = self.term.is_alt_screen_active();
         let origin = self.origin();
         let blinking = cursor_blinking(self);
-        self.term.perform_actions(actions);
+        let mut pending = Vec::with_capacity(actions.len());
+        for action in actions {
+            if matches!(&action, Action::CSI(CSI::Mode(mode)) if *mode == LEAVE_ALT_SCREEN) {
+                // `wezterm-term` restores the cursor, clearing LNM, only when the
+                // alternate screen is active, so run what comes before it first.
+                self.term.perform_actions(std::mem::take(&mut pending));
+                if self.term.is_alt_screen_active() {
+                    self.newline_mode = false;
+                }
+            } else {
+                self.track_modes(&action);
+            }
+            pending.push(action);
+        }
+        self.term.perform_actions(pending);
         if self.display_offset > 0 && alt_screen == self.term.is_alt_screen_active() {
             let scrolled = (self.origin() - origin).max(0) as usize;
             self.display_offset = (self.display_offset + scrolled).min(self.history());
@@ -368,6 +382,7 @@ impl EngineTerm {
     }
 
     /// Tracks the modes `wezterm-term` keeps private (LNM) or ignores (`?1007`).
+    /// `perform` handles leaving the alternate screen.
     fn track_modes(&mut self, action: &Action) {
         const ALTERNATE_SCROLL: DecPrivateMode = DecPrivateMode::Unspecified(1007);
         const NEWLINE: TerminalMode = TerminalMode::Code(TerminalModeCode::AutomaticNewline);
@@ -384,15 +399,17 @@ impl EngineTerm {
             Action::CSI(
                 CSI::Mode(
                     Mode::ResetMode(NEWLINE)
-                    | Mode::ResetDecPrivateMode(DecPrivateMode::Code(
-                        DecPrivateModeCode::SaveCursor
-                        | DecPrivateModeCode::ClearAndEnableAlternateScreen,
-                    )),
+                    | Mode::ResetDecPrivateMode(DecPrivateMode::Code(DecPrivateModeCode::SaveCursor)),
                 )
                 | CSI::Cursor(CsiCursor::RestoreCursor),
             )
-            | Action::Esc(Esc::Code(EscCode::FullReset | EscCode::DecRestoreCursorPosition)) => {
+            | Action::Esc(Esc::Code(EscCode::DecRestoreCursorPosition)) => {
                 self.newline_mode = false;
+            }
+            // Like Alacritty, whose default modes include alternate scroll.
+            Action::Esc(Esc::Code(EscCode::FullReset)) => {
+                self.newline_mode = false;
+                self.alternate_scroll = true;
             }
             _ => {}
         }
@@ -1549,9 +1566,14 @@ pub(super) fn update_vi_cursor_for_scroll(term: &mut EngineTerm, scroll: Scroll)
 
 pub(super) fn update_selection_to_vi_cursor(term: &mut EngineTerm) -> Option<Point> {
     let vi_cursor = term.vi_cursor?;
-    term.selection
-        .as_mut()?
-        .update(vi_cursor, SelectionSide::Right);
+    let selection = term.selection.as_mut()?;
+    selection.update(vi_cursor, SelectionSide::Left);
+    // Both ends are inclusive, like Alacritty's `Selection::include_all`.
+    (selection.start.side, selection.end.side) = if selection.start.point <= selection.end.point {
+        (SelectionSide::Left, SelectionSide::Right)
+    } else {
+        (SelectionSide::Right, SelectionSide::Left)
+    };
     Some(term.from_stable(vi_cursor))
 }
 
@@ -2000,6 +2022,45 @@ mod tests {
         assert!(!modes.contains(Modes::LINE_FEED_NEW_LINE));
     }
 
+    #[test]
+    fn full_reset_restores_alternate_scroll() {
+        let term = test_term(20, 5);
+        feed(&term, "\x1b[?1007l\x1b[20h\x1bc");
+        let modes = term.lock().modes();
+        assert!(modes.contains(Modes::ALTERNATE_SCROLL));
+        assert!(!modes.contains(Modes::LINE_FEED_NEW_LINE));
+    }
+
+    #[test]
+    fn newline_mode_survives_leaving_an_inactive_alternate_screen() {
+        let term = test_term(20, 5);
+        feed(&term, "\x1b[20h\x1b[?1049l");
+        assert!(term.lock().modes().contains(Modes::LINE_FEED_NEW_LINE));
+        // In one batch: enter, set LNM, leave (which restores the cursor and clears LNM).
+        feed(&term, "\x1b[?1049h\x1b[20h\x1b[?1049l");
+        assert!(!term.lock().modes().contains(Modes::LINE_FEED_NEW_LINE));
+    }
+
+    #[test]
+    fn vi_selection_includes_both_ends() {
+        let term = test_term(20, 5);
+        feed(&term, "abcdef");
+        let mut term = term.lock();
+        toggle_vi_mode(&mut term);
+        vi_goto_point(&mut term, Point::new(0, 2));
+        let selection = Selection::new(
+            SelectionType::Simple,
+            Point::new(0, 2),
+            SelectionSide::Right,
+        );
+        set_selection(&mut term, Some(&selection));
+        vi_motion(&mut term, ViMotion::Right);
+        assert_eq!(selection_text(&term).as_deref(), Some("cd"));
+        vi_motion(&mut term, ViMotion::Left);
+        vi_motion(&mut term, ViMotion::Left);
+        assert_eq!(selection_text(&term).as_deref(), Some("bc"));
+    }
+
     /// Feeds `bytes` plus a device attributes query, and returns every reply up
     /// to the answer to that query.
     fn replies(term: &Arc<EngineTermLock>, bytes: &str) -> String {
@@ -2156,8 +2217,9 @@ mod tests {
         assert!(text.contains("\x1b]11;rgb:1212/3434/5656"), "{text:?}");
     }
 
-    /// Reading the clipboard over OSC 52 was off by default before the engine
-    /// swap (Alacritty's `Osc52::OnlyCopy`), and stays off.
+    /// Reading the clipboard over OSC 52 was off before the engine swap (shells
+    /// had Alacritty's default `Osc52::OnlyCopy`, display-only terminals
+    /// `Osc52::Disabled`), and stays off.
     #[test]
     fn clipboard_read_requests_are_ignored() {
         let term = test_term(20, 5);
