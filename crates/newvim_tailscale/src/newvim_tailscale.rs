@@ -169,7 +169,15 @@ impl Status {
 
 /// Finds the Tailscale CLI for this OS, falling back to the helper binary at `helper`.
 pub fn find_cli(helper: Option<&Path>) -> Option<Cli> {
-    let installed = candidates(std::env::consts::OS, |key| std::env::var_os(key))
+    pick(
+        candidates(std::env::consts::OS, |key| std::env::var_os(key)),
+        helper,
+    )
+}
+
+/// The first of `installed` that exists, else `helper` if it exists.
+fn pick(installed: Vec<PathBuf>, helper: Option<&Path>) -> Option<Cli> {
+    let installed = installed
         .into_iter()
         .find(|path| path.is_file())
         .map(|path| Cli {
