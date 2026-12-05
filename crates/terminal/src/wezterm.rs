@@ -278,14 +278,10 @@ impl EngineTerm {
         let history = self.history() as i32;
         let start = (history + lines.start()).max(0) as usize;
         let end = (history + lines.end() + 1).max(0) as usize;
-        let mut f = Some(f);
-        let mut result = None;
-        self.term.screen().with_phys_lines(start..end, |rows| {
-            if let Some(f) = f.take() {
-                result = Some(f(rows));
-            }
-        });
-        result.expect("with_phys_lines calls its closure once")
+        // Not `Screen::with_phys_lines`: at the pinned rev it indexes the second half of the
+        // line ring without subtracting the first half's length, and panics once the ring wraps.
+        let rows = self.term.screen().lines_in_phys_range(start..end);
+        f(&rows.iter().collect::<Vec<_>>())
     }
 
     fn row_cells(&self, line: i32) -> Vec<EngineCell> {
@@ -2199,6 +2195,26 @@ mod tests {
         assert!(cells[1].flags & UNDERLINE != 0);
         assert_eq!(cells[2].fg, Color::Indexed(200));
         assert_eq!(cells[3].bg, Color::Named(NamedColor::Background));
+    }
+
+    #[test]
+    fn rows_are_readable_after_the_line_ring_wraps() {
+        let term = test_term(8, 4);
+        // Fill scrollback, then resize and keep printing so the engine's ring buffer wraps.
+        for round in 0..4 {
+            for line in 0..1500 {
+                feed(&term, &format!("r{round}l{line}\r\n"));
+            }
+            let mut term = term.lock();
+            term.term.resize(wezterm_term::TerminalSize {
+                rows: 4 + round,
+                cols: 8 + round,
+                ..Default::default()
+            });
+            for line in term.topmost_line()..=term.bottommost_line() {
+                term.row_cells(line);
+            }
+        }
     }
 
     #[test]
