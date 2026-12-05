@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewVim Start, Native</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Every colour is a token, the way NewVim themes are data. */
+:root {
+  --desk: #1b1a1f;
+  --bg: #0c0b0e;
+  --raise: #151318;
+  --raise-2: #1d1a21;
+  --line: #24212a;
+  --fg: #e4e1ea;
+  --silver: #c9c6d0;
+  --dim: #938f9c;      /* 6:1 on --bg */
+  --faint: #827e8b;    /* 4.6:1 on --bg */
+  --amber: #fcb43c;
+  --amber-ink: #1a1206;
+  --crimson: #e0485e;
+  --green: #5fd16a;
+  --green-ink: #07170a;
+  --pixel: "Silkscreen", ui-monospace, monospace;
+  --sans: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--desk);
+  color: var(--fg);
+  font: 400 14px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  display: flex; flex-direction: column;
+}
+::selection { background: var(--amber); color: var(--amber-ink); }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 8px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; }
+input { font: inherit; color: inherit; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- state switcher (outside the window) ---------- */
+.switcher {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px 0; font-size: 12px; color: var(--dim);
+  overflow-x: auto; flex: none;
+}
+.switcher span { white-space: nowrap; }
+.seg { display: flex; gap: 2px; background: #0f0e12; padding: 2px; border-radius: 8px; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; }
+.seg label span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--dim); }
+.seg input:checked + span { background: var(--raise-2); color: var(--fg); }
+.seg input:focus-visible + span { outline: 2px solid var(--amber); }
+
+/* ---------- window ---------- */
+.window {
+  flex: 1; min-height: 0;
+  margin: 10px 16px 16px;
+  background: var(--bg);
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px #2c2932, 0 24px 60px -12px rgba(0,0,0,.7), 0 2px 6px rgba(0,0,0,.5);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.titlebar {
+  height: 44px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 14px 0 16px;
+  user-select: none;
+}
+.lights { display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; display: block; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+.tb-btn { width: 30px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--dim); }
+.tb-btn:hover { background: var(--raise); color: var(--fg); }
+.tb-title { font-size: 13px; color: var(--silver); display: flex; align-items: center; gap: 8px; }
+.tb-title .slash { color: var(--faint); }
+.tb-right { margin-left: auto; display: flex; gap: 2px; }
+
+.content {
+  flex: 1; min-height: 0; overflow: auto;
+  display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 0 72px; padding: 18px 56px 24px;
+}
+.content::-webkit-scrollbar { width: 10px; }
+.content::-webkit-scrollbar-thumb { background: var(--raise-2); border-radius: 10px; border: 3px solid var(--bg); }
+
+/* ---------- left: mark, start, this mac ---------- */
+.mark {
+  width: min(100%, 440px); aspect-ratio: 1555 / 570; overflow: hidden; margin: 8px 0 0 -6px;
+  mix-blend-mode: lighten;
+}
+.mark img {
+  display: block; width: 107.52%; margin: -12.86% 0 0 -3.54%;
+  image-rendering: pixelated;
+}
+.lede { margin: 14px 0 0; color: var(--dim); font-size: 15px; max-width: 46ch; }
+
+.start { display: flex; gap: 10px; margin: 24px 0 0; flex-wrap: wrap; }
+.act {
+  display: flex; align-items: center; gap: 14px;
+  padding: 11px 12px 11px 16px; border-radius: 12px;
+  background: var(--raise); color: var(--fg); font-size: 15px; font-weight: 500;
+  transition: background .15s;
+}
+.act:hover { background: var(--raise-2); }
+.act svg { color: var(--amber); }
+kbd {
+  font: 400 11px/1 var(--pixel); color: var(--silver); letter-spacing: .02em;
+  padding: 5px 6px 4px; border-radius: 5px; background: #0a090c; box-shadow: inset 0 -1px 0 #2a2730, 0 0 0 1px #24212a;
+  white-space: nowrap;
+}
+
+h2 {
+  font: 600 13px/1 var(--sans); color: var(--silver); margin: 0;
+  display: flex; align-items: center; gap: 10px;
+}
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 32px 0 6px; }
+.sec-note { color: var(--faint); font-size: 12px; }
+
+/* high-score table */
+.scores { list-style: none; margin: 0; padding: 0; }
+.score {
+  display: grid; grid-template-columns: 44px minmax(0,1fr) auto; align-items: center; gap: 0 14px;
+  width: 100%; text-align: left; padding: 7px 12px 7px 6px; border-radius: 10px;
+}
+.score:hover, .score:focus-visible { background: var(--raise); }
+.score .n { font: 700 30px/1 var(--pixel); color: var(--amber); text-align: center; text-shadow: 0 2px 0 #7a1f2d; }
+.score .who { min-width: 0; }
+.score .name { font-size: 17px; font-weight: 600; color: var(--fg); display: block; }
+.score .path { font: 400 12.5px/1.3 var(--mono); color: var(--dim); }
+.score.empty { pointer-events: none; }
+.score.empty .n { color: #3a3641; text-shadow: none; }
+.score.empty .name { color: var(--faint); font-weight: 400; font-size: 14px; letter-spacing: .3em; }
+.empty-note { color: var(--dim); padding: 10px 6px; max-width: 44ch; }
+
+/* ---------- right: devices ---------- */
+.devices { padding-top: 20px; min-width: 0; }
+.devices .sec-head { margin-top: 0; }
+.chip {
+  font: 400 10px/1 var(--pixel); letter-spacing: .04em; padding: 4px 6px 3px; border-radius: 4px;
+  background: var(--raise-2); color: var(--silver); white-space: nowrap;
+}
+.chip.mem { background: transparent; color: var(--amber); box-shadow: inset 0 0 0 1px #5a4318; }
+.chip.net { background: var(--green); color: var(--green-ink); }
+.chip.warn { background: var(--crimson); color: #1c0509; }
+.d-lede { color: var(--dim); margin: 0 0 14px; max-width: 42ch; }
+
+.ask {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  padding: 12px 12px 12px 16px; border-radius: 12px; margin-top: 18px;
+  background: var(--raise); font-size: 15px; font-weight: 500; color: var(--fg);
+}
+.ask:hover { background: var(--raise-2); }
+.ask .l { display: flex; align-items: center; gap: 12px; }
+
+.rows { list-style: none; margin: 0; padding: 0; }
+.mem-row {
+  display: grid; grid-template-columns: 14px minmax(0,1fr) auto; gap: 12px; align-items: center;
+  width: 100%; text-align: left; padding: 9px 10px; border-radius: 10px;
+}
+.mem-row:hover, .mem-row:focus-visible { background: var(--raise); }
+.mem-row .p { font: 400 13px/1.3 var(--mono); color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-row .p b { font-weight: 500; color: var(--silver); }
+.mem-row .t { font-size: 12px; color: var(--dim); white-space: nowrap; }
+
+/* pixel diamond mark */
+.dia { width: 14px; height: 14px; flex: none; image-rendering: pixelated; shape-rendering: crispEdges; }
+.dia .o { fill: var(--faint); }
+.dia .f { fill: transparent; }
+.on .dia .o { fill: var(--green); }
+.on .dia .f { fill: var(--green); opacity: .55; }
+
+/* device rows */
+.device { position: relative; border-radius: 12px; margin-bottom: 4px; }
+.device.open { background: var(--raise); }
+.d-btn {
+  display: grid; grid-template-columns: 14px minmax(0,1fr) auto; gap: 12px; align-items: center;
+  width: 100%; text-align: left; padding: 11px 12px; border-radius: 12px; position: relative; z-index: 1;
+}
+.device:not(.open) .d-btn:hover { background: var(--raise); }
+.d-name { font-size: 16px; font-weight: 600; }
+.d-meta { font-size: 12.5px; color: var(--dim); display: block; }
+.device:not(.on) .d-name { color: var(--silver); font-weight: 500; }
+.d-state { display: flex; align-items: center; gap: 8px; }
+.chev { color: var(--faint); transition: transform .25s var(--ease); }
+.device.open .chev { transform: rotate(90deg); color: var(--silver); }
+
+/* the signature: a device waking up */
+.device.fresh { background: color-mix(in srgb, var(--amber) 10%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 55%, transparent); }
+.device.fresh .d-name { color: var(--amber); }
+.fresh-tag { display: none; }
+.device.fresh .fresh-tag { display: inline-block; }
+.sweep {
+  position: absolute; inset: 0; border-radius: 12px; pointer-events: none; overflow: hidden; z-index: 2;
+}
+.sweep::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -40%; width: 40%;
+  background:
+    repeating-linear-gradient(0deg, rgba(95,209,106,.55) 0 2px, transparent 2px 4px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 70%, #000);
+          mask: linear-gradient(90deg, transparent, #000 70%, #000);
+  opacity: 0;
+}
+.device.waking .sweep::before { animation: sweep .9s steps(14, end) forwards; }
+@keyframes sweep {
+  0% { left: -40%; opacity: 1; }
+  92% { opacity: 1; }
+  100% { left: 110%; opacity: 0; }
+}
+.device.waking .dia { animation: blink .6s steps(2, end) 3; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* expanded */
+.panel { padding: 0 12px 14px 38px; display: none; }
+.device.open .panel { display: block; }
+.panel h3 { margin: 4px 0 6px; font: 500 12px/1 var(--sans); color: var(--dim); }
+.f-row {
+  display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left;
+  padding: 7px 10px; margin-left: -10px; width: calc(100% + 10px); border-radius: 8px;
+  font: 400 13px/1.3 var(--mono); color: var(--fg);
+}
+.f-row:hover, .f-row:focus-visible { background: var(--raise-2); }
+.f-row .t { font: 400 12px var(--sans); color: var(--dim); white-space: nowrap; }
+.prompt {
+  margin-top: 10px; display: flex; align-items: center; gap: 0; padding: 0 6px 0 12px; border-radius: 9px;
+  background: #0a090c; box-shadow: inset 0 0 0 1px var(--line);
+  font: 400 13px/1 var(--mono);
+}
+.prompt:focus-within { box-shadow: inset 0 0 0 1px var(--amber); }
+.prompt .u { color: var(--green); white-space: nowrap; }
+.prompt input {
+  flex: 1; min-width: 0; background: none; border: 0; padding: 10px 6px 10px 2px; color: var(--fg); font-family: var(--mono);
+  caret-color: var(--amber);
+}
+.prompt kbd { flex: none; }
+.off-note { color: var(--dim); margin: 2px 0 4px; max-width: 40ch; }
+
+/* connecting */
+.conn { margin-top: 12px; }
+.conn ol { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.conn li { display: flex; align-items: center; gap: 10px; color: var(--faint); padding: 3px 0; }
+.conn li.now { color: var(--fg); }
+.conn li.done { color: var(--dim); }
+.conn li .b { width: 8px; height: 8px; background: currentColor; flex: none; }
+.conn li.done .b { background: var(--green); }
+.conn li.now .b { background: var(--amber); animation: blink .5s steps(2, end) infinite; }
+.bar { display: flex; gap: 3px; margin: 10px 0 6px; }
+.bar i { width: 10px; height: 10px; background: #221f27; display: block; }
+.bar i.on { background: var(--amber); }
+.conn .cancel { font-size: 12px; color: var(--dim); }
+.conn .ok { color: var(--green); font-size: 13px; margin: 6px 0 0; }
+
+/* states */
+.state-msg { padding: 18px 0 4px; }
+.state-msg p { margin: 0 0 4px; font-size: 15px; color: var(--fg); max-width: 38ch; }
+.state-msg .sub { color: var(--dim); font-size: 13px; margin-bottom: 14px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 9px;
+  background: var(--amber); color: var(--amber-ink); font-weight: 600; font-size: 14px;
+}
+.btn:hover { filter: brightness(1.08); }
+.asking { display: flex; align-items: center; gap: 10px; color: var(--dim); padding: 14px 0; }
+.small { margin-top: 18px; color: var(--faint); font-size: 12px; }
+.later { margin: 24px 0 8px; }
+
+/* ---------- vim-like status line ---------- */
+.status {
+  height: 30px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 10px;
+  font-size: 12px; color: var(--dim); background: #09080b;
+}
+.mode { font: 700 10px/1 var(--pixel); background: var(--green); color: var(--green-ink); padding: 5px 7px 4px; border-radius: 4px; letter-spacing: .04em; }
+.status .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--silver); }
+.status .ts { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- narrow ---------- */
+@media (max-width: 860px) {
+  .content { grid-template-columns: minmax(0,1fr); padding: 8px 20px 24px; }
+  .devices { padding-top: 40px; }
+  .tb-right { display: none; }
+}
+@media (max-width: 520px) {
+  .window { margin: 8px 0 0; border-radius: 14px 14px 0 0; }
+  .content { padding: 4px 16px 20px; }
+  .act { flex: 1 1 100%; }
+  .act kbd { margin-left: auto; }
+  .score .n { font-size: 24px; }
+  .score { grid-template-columns: 34px minmax(0,1fr) auto; }
+  .status .ts span { display: none; }
+  .mem-row { grid-template-columns: 14px minmax(0,1fr); }
+  .mem-row .t { grid-column: 2; }
+}
+</style>
+</head>
+<body>
+
+<div class="switcher" role="radiogroup" aria-label="Mockup state">
+  <span>Mockup state</span>
+  <div class="seg" id="seg">
+    <label><input type="radio" name="st" value="app" checked><span>Tailscale app</span></label>
+    <label><input type="radio" name="st" value="signedout"><span>Built-in, signed out</span></label>
+    <label><input type="radio" name="st" value="stopped"><span>Tailscale stopped</span></label>
+    <label><input type="radio" name="st" value="missing"><span>Not installed</span></label>
+    <label><input type="radio" name="st" value="first"><span>First run</span></label>
+  </div>
+</div>
+
+<div class="window" role="application" aria-label="NewVim">
+  <header class="titlebar">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <button class="tb-btn" aria-label="Toggle sidebar" tabindex="-1">
+      <svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="14.7" height="12.7" rx="2.5"/><path d="M5.5 1v12M2.5 4h1.5M2.5 6.5h1.5"/></svg>
+    </button>
+    <div class="tb-title">
+      <svg class="dia" viewBox="0 0 7 7" aria-hidden="true" style="width:12px;height:12px"><path fill="#5fd16a" d="M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1z"/></svg>
+      Start <span class="slash">/</span>
+    </div>
+    <div class="tb-right" aria-hidden="true">
+      <span class="tb-btn"><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="14.7" height="12.7" rx="2.5"/><path d="M8 1v12"/></svg></span>
+      <span class="tb-btn"><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="14.7" height="12.7" rx="2.5"/><path d="M1 7h14"/></svg></span>
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="left" aria-label="Start">
+      <h1 class="vh">NewVim</h1>
+      <div class="mark"><img src="logo-wordmark.png" alt="NewVim"></div>
+      <p class="lede">Your editor, your machines, your tailnet. Nothing here talks to the network until you ask.</p>
+
+      <div class="start" data-nav>
+        <button class="act" data-nav-item id="open">
+          <svg width="18" height="16" viewBox="0 0 18 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1 3.2c0-.9.7-1.6 1.6-1.6h4l1.6 2h7.2c.9 0 1.6.7 1.6 1.6v8c0 .9-.7 1.6-1.6 1.6H2.6c-.9 0-1.6-.7-1.6-1.6z"/></svg>
+          Open File or Folder <kbd>⌘O</kbd>
+        </button>
+        <button class="act" data-nav-item id="new">
+          <svg width="16" height="18" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M10 1H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6z"/><path d="M10 1v5h5M8 9v5M5.5 11.5h5"/></svg>
+          New File <kbd>⌘N</kbd>
+        </button>
+      </div>
+
+      <div class="sec-head"><h2 id="mac-h">This Mac</h2><span class="sec-note">⌘1 to ⌘5</span></div>
+      <ol class="scores" id="scores" data-nav aria-labelledby="mac-h"></ol>
+    </section>
+
+    <section class="devices" aria-labelledby="dev-h">
+      <div class="sec-head"><h2 id="dev-h">Devices</h2><span class="chip mem" id="chip">From memory</span></div>
+      <div id="dev"></div>
+      <p class="small">Device names and folders are sample data.</p>
+    </section>
+  </main>
+
+  <footer class="status">
+    <span class="mode">Start</span>
+    <span class="msg" id="msg" role="status" aria-live="polite">Press ⌘O to open a folder, or ⌘⇧D to show your devices.</span>
+    <span class="ts" id="ts"><svg class="dia" viewBox="0 0 7 7" aria-hidden="true"><path class="o" d="M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1z"/></svg><span id="tstext">Tailscale not asked</span></span>
+  </footer>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const DIA = `<svg class="dia" viewBox="0 0 7 7" aria-hidden="true"><path class="o" d="M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1zM3 1v1H2v1H1v1h1v1h1v1h1V5h1V4h1V3H5V2H4V1z"/><path class="f" d="M3 2h1v1h1v1H4v1H3V4H2V3h1z"/></svg>`;
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+const RECENTS = [["newvim", "~/code/newvim"], ["notes", "~/notes"], ["helpers", "~/src/helpers"]];
+const REMEMBERED = [["studio", "~/code/newvim", "2 hours ago"], ["studio", "~/dotfiles", "3 days ago"], ["atlas", "/srv/site", "last week"]];
+const fresh = () => [
+  { id: "studio", os: "macOS", online: true, ssh: true, seen: 0 },
+  { id: "pocket", os: "iOS", online: false, seen: 1, last: "Last seen yesterday" },
+  { id: "atlas", os: "Linux", online: false, seen: 2, last: "Last seen last week", ssh: true },
+];
+
+const S = { mode: "app", asked: false, asking: false, devices: [], open: null, conn: null, timers: [] };
+const later = (fn, ms) => S.timers.push(setTimeout(fn, ms));
+const say = (t) => ($("#msg").textContent = t);
+const first = () => S.mode === "first";
+
+/* ---------- This Mac ---------- */
+function renderScores() {
+  const el = $("#scores");
+  if (first()) { el.innerHTML = `<li class="empty-note">Folders you open show up here, ready on ⌘1 to ⌘5.</li>`; return; }
+  el.innerHTML = [0, 1, 2, 3, 4].map((i) => {
+    const r = RECENTS[i];
+    if (!r) return `<li><div class="score empty" aria-hidden="true"><span class="n">${i + 1}</span><span class="name">- - - -</span></div></li>`;
+    return `<li><button class="score" data-nav-item data-recent="${i}"><span class="n">${i + 1}</span>
+      <span class="who"><span class="name">${r[0]}</span><span class="path">${r[1]}</span></span><kbd>⌘${i + 1}</kbd></button></li>`;
+  }).join("");
+}
+const openRecent = (i) => RECENTS[i] && !first() && say(`Opening ${RECENTS[i][1]} in this window.`);
+
+/* ---------- Devices ---------- */
+function sortDevices() {
+  S.devices.sort((a, b) => (b.online - a.online) || (a.online ? a.id.localeCompare(b.id) : a.seen - b.seen));
+}
+function remembered(id) { return first() ? [] : REMEMBERED.filter((r) => r[0] === id); }
+
+function renderDev() {
+  const dev = $("#dev"), chip = $("#chip");
+  const tstext = $("#tstext"), ts = $("#ts");
+  ts.classList.toggle("on", S.asked && S.mode === "app");
+  if (!S.asked && !S.asking) {
+    chip.className = "chip mem"; chip.textContent = "From memory";
+    tstext.textContent = "Tailscale not asked";
+    const mem = first() ? [] : REMEMBERED;
+    dev.innerHTML = `<p class="d-lede">${mem.length ? "NewVim has not asked Tailscale yet. These are folders you opened on your other machines before." : "NewVim has not asked Tailscale yet. Folders you open on your other machines will show up here."}</p>
+      <ul class="rows" data-nav>${mem.map((r, i) => `<li><button class="mem-row" data-nav-item data-mem="${i}">${DIA}
+        <span class="p"><b>${r[0]}:</b> ${r[1]}</span><span class="t">${r[2]}</span></button></li>`).join("")}</ul>
+      <button class="ask" id="ask" data-nav-item><span class="l">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true" style="color:var(--green)"><circle cx="3" cy="3" r="1.7"/><circle cx="9" cy="3" r="1.7"/><circle cx="15" cy="3" r="1.7" opacity=".35"/><circle cx="3" cy="9" r="1.7" opacity=".35"/><circle cx="9" cy="9" r="1.7"/><circle cx="15" cy="9" r="1.7"/><circle cx="3" cy="15" r="1.7" opacity=".35"/><circle cx="9" cy="15" r="1.7"/><circle cx="15" cy="15" r="1.7" opacity=".35"/></svg>
+        Show Devices</span><kbd>⌘⇧D</kbd></button>`;
+    return;
+  }
+  if (S.asking) {
+    chip.className = "chip"; chip.textContent = "Asking";
+    dev.innerHTML = `<div class="asking"><div class="bar" style="margin:0">${"<i></i>".repeat(6)}</div>Asking Tailscale for your devices…</div>`;
+    let k = 0; const bars = dev.querySelectorAll(".bar i");
+    const t = setInterval(() => { if (!bars[0].isConnected) return clearInterval(t); bars.forEach((b, j) => b.classList.toggle("on", j === k % 6)); k++; }, 70);
+    return;
+  }
+  const fail = {
+    signedout: ["Not signed in", "NewVim’s built-in Tailscale is not signed in.", "Sign in once to see the machines on your tailnet.", "Sign In…", "signin"],
+    stopped: ["Stopped", "Tailscale is switched off on this Mac.", "Start it to see which of your machines are online.", "Start Tailscale", "start"],
+    missing: ["Not installed", "Tailscale is not installed on this Mac.", "Install the Tailscale app to reach your other machines.", "Get Tailscale", "get"],
+  }[S.mode];
+  if (fail) {
+    chip.className = "chip warn"; chip.textContent = fail[0];
+    tstext.textContent = `Tailscale: ${fail[0].toLowerCase()}`;
+    dev.innerHTML = `<div class="state-msg"><p>${fail[1]}</p><p class="sub">${fail[2]}</p>
+      <button class="btn" data-fix="${fail[4]}">${fail[3]}</button></div>
+      ${first() ? "" : `<h3 class="later sec-note">Remembered folders</h3><ul class="rows">${REMEMBERED.map((r) => `<li><div class="mem-row">${DIA}<span class="p"><b>${r[0]}:</b> ${r[1]}</span><span class="t">${r[2]}</span></div></li>`).join("")}</ul>`}`;
+    return;
+  }
+  chip.className = "chip net"; chip.textContent = "Tailnet";
+  tstext.textContent = `Tailscale: ${S.devices.filter((d) => d.online).length} of ${S.devices.length} online`;
+  let list = $("#dlist", dev);
+  if (!list) { dev.innerHTML = `<ul class="rows" id="dlist" data-nav></ul>`; list = $("#dlist", dev); }
+  // keyed reuse so focus and FLIP survive reordering
+  S.devices.forEach((d) => {
+    let li = list.querySelector(`[data-id="${d.id}"]`);
+    if (!li) {
+      li = document.createElement("li"); li.className = "device"; li.dataset.id = d.id;
+      li.innerHTML = `<span class="sweep" aria-hidden="true"></span><button class="d-btn" data-nav-item aria-expanded="false"></button><div class="panel"></div>`;
+    }
+    li.classList.toggle("on", d.online); li.classList.toggle("open", S.open === d.id); li.classList.toggle("fresh", !!d.fresh);
+    const b = li.querySelector(".d-btn");
+    b.setAttribute("aria-expanded", S.open === d.id);
+    b.innerHTML = `${DIA}<span><span class="d-name">${d.id}</span>
+      <span class="d-meta">${d.os}${d.online ? (d.ssh ? ", Tailscale SSH" : "") : `, ${d.last}`}</span></span>
+      <span class="d-state"><span class="chip net fresh-tag">Just online</span><span class="chip">${d.online ? "Online" : "Offline"}</span>
+      <svg class="chev" width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 1.5 6 6l-4.5 4.5"/></svg></span>`;
+    li.querySelector(".panel").innerHTML = S.open === d.id ? panel(d) : "";
+    // re-inserting a node restarts its CSS animations, so only move when out of place
+    if (list.children[S.devices.indexOf(d)] !== li) list.insertBefore(li, list.children[S.devices.indexOf(d)] || null);
+  });
+}
+
+function panel(d) {
+  const mem = remembered(d.id);
+  if (!d.online) return `<p class="off-note">${d.id} is offline. Wake it or connect it to your tailnet, and it will move up here on its own.</p>
+    ${mem.length ? `<h3>Remembered</h3>${mem.map((r) => `<div class="f-row" style="color:var(--dim)">${r[1]}<span class="t">${r[2]}</span></div>`).join("")}` : ""}`;
+  if (S.conn && S.conn.id === d.id) return conn();
+  return `${mem.length ? `<h3>Remembered</h3><div data-nav>${mem.map((r) => `<button class="f-row" data-nav-item data-open="${esc(r[1])}">${r[1]}<span class="t">${r[2]}</span></button>`).join("")}</div>` : ""}
+    <form class="prompt" data-go="${d.id}"><label class="u" for="in-${d.id}">you@${d.id}:</label>
+    <input id="in-${d.id}" value="~" spellcheck="false" autocomplete="off" aria-label="Folder on ${d.id}"><kbd>↩ Open</kbd></form>`;
+}
+
+function conn() {
+  const c = S.conn, steps = ["Connecting over SSH…", `Starting NewVim on ${c.id}…`];
+  if (c.step >= 2) return `<p class="ok">Opened ${esc(c.id)}:${esc(c.path)} in a new window.</p>`;
+  return `<div class="conn"><div class="bar">${Array.from({ length: 16 }, (_, i) => `<i class="${i < c.ticks ? "on" : ""}"></i>`).join("")}</div>
+    <ol>${steps.map((s, i) => `<li class="${i < c.step ? "done" : i === c.step ? "now" : ""}"><span class="b"></span>${s}</li>`).join("")}</ol>
+    <button class="cancel" data-cancel>Cancel <kbd>esc</kbd></button></div>`;
+}
+
+function startConn(id, path) {
+  S.conn = { id, path, step: 0, ticks: 0 };
+  say(`Opening ${id}:${path}`);
+  renderDev();
+  $(`[data-id="${id}"] [data-cancel]`)?.focus();
+  const tick = () => {
+    if (!S.conn || S.conn.id !== id) return;
+    S.conn.ticks++;
+    if (S.conn.ticks === 8) S.conn.step = 1;
+    if (S.conn.ticks >= 16) {
+      S.conn.step = 2; renderDev(); say(`Opened ${id}:${path} in a new window.`);
+      later(() => { if (S.conn && S.conn.id === id) { S.conn = null; renderDev(); } }, 2400);
+      $(`[data-id="${id}"] .d-btn`)?.focus();
+      return;
+    }
+    // keep keyboard focus on Cancel across re-render
+    const hadFocus = document.activeElement?.matches("[data-cancel]");
+    renderDev(); if (hadFocus) $(`[data-id="${id}"] [data-cancel]`)?.focus();
+    later(tick, 140);
+  };
+  later(tick, 140);
+}
+
+function cancelConn() {
+  if (!S.conn) return false;
+  const id = S.conn.id; S.conn = null; renderDev(); say(`Cancelled opening on ${id}.`);
+  $(`[data-id="${id}"] .d-btn`)?.focus();
+  return true;
+}
+
+function flip(mutate) {
+  const items = [...document.querySelectorAll("#dlist .device")];
+  const before = new Map(items.map((el) => [el, el.getBoundingClientRect().top]));
+  mutate();
+  if (reduce) return;
+  before.forEach((top, el) => {
+    const dy = top - el.getBoundingClientRect().top;
+    if (dy) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 620, easing: "cubic-bezier(.16,1,.3,1)" });
+  });
+}
+
+function showDevices(then) {
+  if (S.asked || S.asking) { $("#dlist .d-btn, #dev button")?.focus(); then?.(); return; }
+  S.asking = true; renderDev(); say("Asking Tailscale for your devices…");
+  later(() => {
+    S.asking = false; S.asked = true;
+    if (S.mode !== "app" && S.mode !== "first") { renderDev(); say("Tailscale could not list your devices. See Devices."); $("#dev .btn")?.focus(); return; }
+    S.devices = fresh(); sortDevices(); renderDev();
+    say("studio is online. pocket and atlas are offline.");
+    $("#dlist .d-btn").focus();
+    then?.();
+    later(wake, 2000);
+  }, 700);
+}
+
+function wake() {
+  const a = S.devices.find((d) => d.id === "atlas");
+  if (!a || a.online) return;
+  flip(() => { a.online = true; a.fresh = true; sortDevices(); renderDev(); });
+  const li = $(`[data-id="atlas"]`);
+  li.classList.add("waking"); setTimeout(() => li.classList.remove("waking"), 1900);
+  say("atlas came online.");
+}
+
+function toggle(id) {
+  if (S.conn && S.conn.id !== id) S.conn = null;
+  S.open = S.open === id ? null : id;
+  renderDev();
+  $(`[data-id="${id}"] .d-btn`).focus();
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, [data-recent]");
+  if (!t) return;
+  if (t.id === "open") return say("Choose a file or folder to open.");
+  if (t.id === "new") return say("New untitled file.");
+  if (t.id === "ask") return showDevices();
+  if (t.dataset.recent) return openRecent(+t.dataset.recent);
+  if (t.dataset.mem) {
+    const [id, path] = REMEMBERED[+t.dataset.mem];
+    return showDevices(() => { S.open = id; renderDev(); const d = S.devices.find((x) => x.id === id); if (d?.online) startConn(id, path); else $(`[data-id="${id}"] .d-btn`)?.focus(); });
+  }
+  if (t.classList.contains("d-btn")) return toggle(t.closest(".device").dataset.id);
+  if (t.dataset.open) return startConn(t.closest(".device").dataset.id, t.dataset.open);
+  if ("cancel" in t.dataset) return cancelConn();
+  if (t.dataset.fix) {
+    if (t.dataset.fix === "get") return say("Opening tailscale.com/download in your browser.");
+    say(t.dataset.fix === "signin" ? "Signed in to your tailnet." : "Tailscale started.");
+    S.mode = "app"; $('#seg input[value="app"]').checked = true; S.asked = false; showDevices();
+  }
+});
+document.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const f = e.target, v = f.querySelector("input").value.trim() || "~";
+  startConn(f.dataset.go, v);
+});
+// highlight stays until you look at it: hover or focus
+const seen = (e) => {
+  const li = e.target.closest?.(".device.fresh");
+  if (!li) return;
+  S.devices.find((d) => d.id === li.dataset.id).fresh = false;
+  li.classList.remove("fresh");
+};
+document.addEventListener("mouseover", seen);
+document.addEventListener("focusin", seen);
+
+document.addEventListener("keydown", (e) => {
+  const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
+  if (mod && e.shiftKey && k === "d") { e.preventDefault(); return showDevices(); }
+  if (mod && !e.shiftKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); return openRecent(+e.key - 1); }
+  if (mod && k === "o") { e.preventDefault(); return say("Choose a file or folder to open."); }
+  if (mod && k === "n") { e.preventDefault(); return say("New untitled file."); }
+  if (e.key === "Escape") {
+    if (cancelConn()) return;
+    if (S.open) { const id = S.open; S.open = null; renderDev(); $(`[data-id="${id}"] .d-btn`)?.focus(); }
+    return;
+  }
+  // arrows move within the nearest list
+  if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key) && document.activeElement?.matches("[data-nav-item]")) {
+    const group = document.activeElement.closest("[data-nav]") || document.activeElement.closest(".devices, .left");
+    const items = [...group.querySelectorAll("[data-nav-item]")].filter((x) => x.closest("[data-nav]") === group || !x.closest("[data-nav]"));
+    const i = items.indexOf(document.activeElement);
+    const fwd = e.key === "ArrowDown" || e.key === "ArrowRight";
+    const back = e.key === "ArrowUp" || e.key === "ArrowLeft";
+    if (e.key === "ArrowRight" && document.activeElement.classList.contains("d-btn") && !S.open) return toggle(document.activeElement.closest(".device").dataset.id);
+    const n = items[i + (fwd ? 1 : back ? -1 : 0)];
+    if (n) { e.preventDefault(); n.focus(); }
+  }
+});
+
+$("#seg").addEventListener("change", (e) => {
+  S.timers.forEach(clearTimeout); S.timers = [];
+  Object.assign(S, { mode: e.target.value, asked: false, asking: false, devices: [], open: null, conn: null });
+  renderScores(); renderDev();
+  say(first() ? "Welcome to NewVim. Press ⌘O to open your first folder." : "Press ⌘O to open a folder, or ⌘⇧D to show your devices.");
+});
+
+renderScores(); renderDev();
+</script>
+</body>
+</html>

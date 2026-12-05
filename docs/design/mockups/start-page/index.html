@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewVim Directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=Silkscreen&display=swap" rel="stylesheet">
+<style>
+  :root { --ink: #0f0d11; --panel: #1b181e; --line: #2f2832; --text: #e2e2e8; --muted: #a3a1ad; --amber: #fcb43c; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ink); color: var(--text); font: 15px/1.5 "IBM Plex Sans", sans-serif; }
+  header { padding: 40px 24px 8px; max-width: 1200px; margin: 0 auto; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  header img { height: 64px; image-rendering: pixelated; }
+  h1 { font: 22px "Silkscreen", monospace; margin: 0; color: var(--amber); letter-spacing: 0.02em; }
+  header p { margin: 4px 0 0; color: var(--muted); max-width: 60ch; }
+  main { max-width: 1200px; margin: 0 auto; padding: 24px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 24px; }
+  a.card { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; color: inherit; text-decoration: none; transition: border-color 160ms ease-out, transform 160ms ease-out; }
+  a.card:hover, a.card:focus-visible { border-color: var(--amber); transform: translateY(-2px); outline: none; }
+  a.card img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; background: #000; border-bottom: 1px solid var(--line); }
+  .meta { padding: 16px 18px 18px; }
+  .meta h2 { margin: 0 0 4px; font: 15px "Silkscreen", monospace; color: var(--text); }
+  .meta p { margin: 0; color: var(--muted); font-size: 14px; }
+  .volume { color: var(--amber); font-size: 12px; margin-bottom: 6px; display: block; }
+  footer { max-width: 1200px; margin: 0 auto; padding: 0 24px 40px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo-wordmark.png" alt="NewVim">
+  <div>
+    <h1>Pick a direction</h1>
+    <p>Four interactive mockups. Each opens on its own; press ⌘⇧D or Show Devices inside it. Device names are sample data.</p>
+  </div>
+</header>
+<main>
+  <a class="card" href="attract.html"><img src="attract-1.png" alt="Attract Mode mockup"><div class="meta"><span class="volume">Start page · loudest</span><h2>Attract Mode</h2><p>An arcade cabinet's attract screen for a 2026 Mac: recent folders as saves, devices as linked players.</p></div></a>
+  <a class="card" href="console.html"><img src="console-1.png" alt="Console Menu mockup"><div class="meta"><span class="volume">Start page · middle</span><h2>Console Menu</h2><p>The cream console bezel from the app icon, framing a crisp system menu with a moving cursor.</p></div></a>
+  <a class="card" href="native.html"><img src="native-1.png" alt="Native, Arcade Soul mockup"><div class="meta"><span class="volume">Start page · quietest</span><h2>Native, Arcade Soul</h2><p>Rex-like disappearing chrome; the arcade lives in type, pixel accents and one signature motion.</p></div></a>
+  <a class="card" href="settings2.html"><img src="settings2-1.png" alt="Settings round 2 mockup"><div class="meta"><span class="volume">Settings · round 2 · new</span><h2>Settings: Command Line + Module Rack</h2><p>Type <code>:</code> anywhere to change anything. Modules are cartridges with their size. The real settings.json sits beside the controls. A ledger shows everything that could touch the network. Devices lives in its own module.</p></div></a>
+  <a class="card" href="settings.html"><img src="settings-1.png" alt="Settings with Devices mockup"><div class="meta"><span class="volume">Settings · round 1 · rejected</span><h2>Settings: Devices</h2><p>Learned from inside Rex: a live tailnet card, a Devices area for Tailscale, devices, the server program and security, and an app-icon picker.</p></div></a>
+</main>
+<footer>Built for job 0081. Mockups only; nothing here ships in the app.</footer>
+</body>
+</html>
