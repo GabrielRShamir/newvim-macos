@@ -90,13 +90,15 @@ a download that fails the check, and falls back to the bundled server. NewVim do
   fails any check is deleted. The archive is still uploaded over ssh, so the remote host
   needs no internet access.
 - `.github/workflows/remote-server.yml` with `publish: true` signs `manifest.json` using
-  the `NEWVIM_SERVER_SIGNING_KEY` secret, checks that signature against `server_signers`,
-  and publishes the release.
+  the `NEWVIM_SERVER_SIGNING_KEY` secret of the protected `server-release` environment
+  (from `main` only), checks that signature against `server_signers`, and publishes the
+  release through a draft. A release that already exists is never replaced.
 
 ## Remaining delivery
 
-1. Store the private signing key (`~/.ssh/newvim_server_signing` on the build Mac) as
-   the repository secret `NEWVIM_SERVER_SIGNING_KEY`.
+1. Create the GitHub environment `server-release` (required reviewer, deployment branch
+   `main` only) and store the private signing key (`~/.ssh/newvim_server_signing` on the
+   build Mac) there as the secret `NEWVIM_SERVER_SIGNING_KEY`.
 2. Run `.github/workflows/remote-server.yml` with `publish: true` on GitHub Actions
    (after merge to `main`) to prove builds on the other five host runners and publish
    the first signed release.

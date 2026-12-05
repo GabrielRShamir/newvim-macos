@@ -130,8 +130,10 @@ Distribution follows Rex.app (question 0076): the app bundles only the macOS arc
 For any other host, NewVim downloads `newvim-remote-server-<os>-<arch>` from GitHub release
 `server-<server_version>` using `curl`. The download is used only if `manifest.json.sig`
 verifies with `ssh-keygen -Y verify` against `crates/newvim_tailnet/src/server_signers`
-and the manifest's version and SHA-256 match. It is cached in
-`<data dir>/remote_servers/<server_version>/` and uploaded over ssh as before. This is the
+and the manifest's version, channel and SHA-256 match. It is cached in
+`<data dir>/remote_servers/<server_version>/`, re-verified on every use, and uploaded over
+ssh as before. Server releases are immutable and only `main` can publish them, using a key
+held in the protected `server-release` environment. This is the
 one place the app downloads anything; it runs only when a remote host needs a server the
 app does not have.
 

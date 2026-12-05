@@ -187,11 +187,8 @@ async fn server_binary(
 ) -> Result<PathBuf> {
     let current_exe = std::env::current_exe().ok();
     let data_dir = paths::remote_servers_dir();
-    let mut search_dirs = server_search_dirs(current_exe.as_deref(), data_dir);
+    let search_dirs = server_search_dirs(current_exe.as_deref(), data_dir);
     let expected_version = version.map(|version| remote::server_version(release_channel, version));
-    if let Some(expected) = &expected_version {
-        search_dirs.push(data_dir.join(expected));
-    }
     let not_found = match find_server_binary(
         platform,
         expected_version.as_deref(),
@@ -205,14 +202,20 @@ async fn server_binary(
         return Err(not_found);
     };
     let (os, arch) = (platform.os.as_str(), platform.arch.as_str());
-    crate::server_release::download(
-        &format!("{os}-{arch}"),
-        &server_archive_name(os, arch),
-        &expected,
-        data_dir,
-    )
-    .await
-    .map_err(|error| error.context(format!("{not_found:#}")))
+    let release = crate::server_release::Release {
+        platform_key: &format!("{os}-{arch}"),
+        archive_name: &server_archive_name(os, arch),
+        server_version: &expected,
+        channel: release_channel.dev_name(),
+    };
+    crate::server_release::get(&release, data_dir)
+        .await
+        .map_err(|error| {
+            anyhow::anyhow!(
+                "Could not download the NewVim server program for this device: {error:#}. \
+                 No local copy was usable either: {not_found:#}"
+            )
+        })
 }
 
 /// Ordered search directories for bundled or installed `newvim-remote-server` archives.
@@ -383,6 +386,10 @@ impl RemoteClientDelegate for Delegate {
         version: Option<Version>,
         cx: &mut AsyncApp,
     ) -> Task<Result<PathBuf>> {
+        self.set_status(
+            Some("Getting the NewVim server program for this device…"),
+            cx,
+        );
         cx.background_spawn(async move {
             server_binary(platform, release_channel, version.as_ref()).await
         })

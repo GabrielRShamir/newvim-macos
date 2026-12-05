@@ -310,9 +310,15 @@ jobs:
   publish:
     name: Sign and publish the server release
     # The app downloads servers it does not bundle from this release (crates/newvim_tailnet/src/server_release.rs).
-    if: ${{ inputs.publish && !inputs.allow_partial }}
+    # Only main may publish, and the signing key lives in the protected `server-release`
+    # environment, so a pushed branch alone cannot get a server signed.
+    if: ${{ inputs.publish && !inputs.allow_partial && github.ref == 'refs/heads/main' }}
     needs: [plan, assemble]
     runs-on: ubuntu-24.04
+    environment: server-release
+    concurrency:
+      group: server-release-${{ needs.plan.outputs.server_version }}
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -358,11 +364,14 @@ jobs:
           COMMIT: ${{ needs.plan.outputs.commit }}
         run: |
           set -euo pipefail
-          files=(remote_servers/manifest.json remote_servers/manifest.json.sig remote_servers/newvim-remote-server-*)
+          # Releases are immutable: apps trust whatever this tag serves for their version.
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
-              --prerelease --title "newvim-remote-server $TAG" \
-              --notes "Signed newvim-remote-server archives for all six host targets. NewVim downloads these automatically."
+            echo "Release $TAG already exists; bump the version instead of replacing it." >&2
+            exit 1
           fi
+          files=(remote_servers/manifest.json remote_servers/manifest.json.sig remote_servers/newvim-remote-server-*)
+          # Upload everything as a draft, then publish, so no client sees a half-uploaded release.
+          gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
+            --draft --prerelease --title "newvim-remote-server $TAG" \
+            --notes "Signed newvim-remote-server archives for all six host targets. NewVim downloads these automatically."
+          gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
