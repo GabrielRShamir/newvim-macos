@@ -7,7 +7,7 @@ use std::{env, str::FromStr, sync::LazyLock};
 use gpui::{App, Global};
 use semver::Version;
 
-/// stable | dev | nightly | preview
+/// stable | dev | pre-alpha | nightly | preview
 pub static RELEASE_CHANNEL_NAME: LazyLock<String> = LazyLock::new(|| {
     if cfg!(debug_assertions) {
         env::var("ZED_RELEASE_CHANNEL").unwrap_or_else(|_| compile_time_release_channel_name())
@@ -45,6 +45,7 @@ pub static RELEASE_CHANNEL: LazyLock<ReleaseChannel> =
 pub fn app_identifier() -> &'static str {
     match *RELEASE_CHANNEL {
         ReleaseChannel::Dev => "NewVim-Editor-Dev",
+        ReleaseChannel::PreAlpha => "NewVim-Editor-PreAlpha",
         ReleaseChannel::Nightly => "NewVim-Editor-Nightly",
         ReleaseChannel::Preview => "NewVim-Editor-Preview",
         ReleaseChannel::Stable => "NewVim-Editor-Stable",
@@ -143,6 +144,9 @@ pub enum ReleaseChannel {
     #[default]
     Dev,
 
+    /// The Pre-Alpha release channel.
+    PreAlpha,
+
     /// The Nightly release channel.
     Nightly,
 
@@ -171,8 +175,9 @@ pub fn init_test(app_version: Version, release_channel: ReleaseChannel, cx: &mut
 
 impl ReleaseChannel {
     /// All release channels.
-    pub const ALL: [ReleaseChannel; 4] = [
+    pub const ALL: [ReleaseChannel; 5] = [
         ReleaseChannel::Dev,
+        ReleaseChannel::PreAlpha,
         ReleaseChannel::Nightly,
         ReleaseChannel::Preview,
         ReleaseChannel::Stable,
@@ -191,13 +196,14 @@ impl ReleaseChannel {
 
     /// Returns whether we want to poll for updates for this [`ReleaseChannel`]
     pub fn poll_for_updates(&self) -> bool {
-        !matches!(self, ReleaseChannel::Dev)
+        !matches!(self, ReleaseChannel::Dev | ReleaseChannel::PreAlpha)
     }
 
     /// Returns the display name for this [`ReleaseChannel`].
     pub fn display_name(&self) -> &'static str {
         match self {
             ReleaseChannel::Dev => "NewVim Dev",
+            ReleaseChannel::PreAlpha => "NewVim Pre-Alpha",
             ReleaseChannel::Nightly => "NewVim Nightly",
             ReleaseChannel::Preview => "NewVim Preview",
             ReleaseChannel::Stable => "NewVim",
@@ -208,6 +214,7 @@ impl ReleaseChannel {
     pub fn dev_name(&self) -> &'static str {
         match self {
             ReleaseChannel::Dev => "dev",
+            ReleaseChannel::PreAlpha => "pre-alpha",
             ReleaseChannel::Nightly => "nightly",
             ReleaseChannel::Preview => "preview",
             ReleaseChannel::Stable => "stable",
@@ -223,6 +230,7 @@ impl ReleaseChannel {
         }
         match self {
             ReleaseChannel::Dev => "dev.newvim.NewVim-Dev",
+            ReleaseChannel::PreAlpha => "dev.newvim.NewVim-PreAlpha",
             ReleaseChannel::Nightly => "dev.newvim.NewVim-Nightly",
             ReleaseChannel::Preview => "dev.newvim.NewVim-Preview",
             ReleaseChannel::Stable => "dev.newvim.NewVim",
@@ -232,7 +240,7 @@ impl ReleaseChannel {
     /// Returns the query parameter for this [`ReleaseChannel`].
     pub fn release_query_param(&self) -> Option<&'static str> {
         match self {
-            Self::Dev => None,
+            Self::Dev | Self::PreAlpha => None,
             Self::Nightly => Some("nightly=1"),
             Self::Preview => Some("preview=1"),
             Self::Stable => None,
@@ -250,10 +258,61 @@ impl FromStr for ReleaseChannel {
     fn from_str(channel: &str) -> Result<Self, Self::Err> {
         Ok(match channel {
             "dev" => ReleaseChannel::Dev,
+            "pre-alpha" => ReleaseChannel::PreAlpha,
             "nightly" => ReleaseChannel::Nightly,
             "preview" => ReleaseChannel::Preview,
             "stable" => ReleaseChannel::Stable,
             _ => return Err(InvalidReleaseChannel),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_release_channel_is_pre_alpha() {
+        assert_eq!(
+            include_str!("../../newvim/RELEASE_CHANNEL").trim(),
+            "pre-alpha"
+        );
+        if option_env!("ZED_RELEASE_CHANNEL").is_none() && env::var("ZED_RELEASE_CHANNEL").is_err()
+        {
+            assert_eq!(compile_time_release_channel_name(), "pre-alpha");
+            assert_eq!(*RELEASE_CHANNEL_NAME, "pre-alpha");
+            assert_eq!(*RELEASE_CHANNEL, ReleaseChannel::PreAlpha);
+        }
+    }
+
+    #[test]
+    fn release_channels_round_trip_and_pre_alpha_identity_matches() {
+        for channel in ReleaseChannel::ALL {
+            assert_eq!(ReleaseChannel::from_str(channel.dev_name()), Ok(channel));
+        }
+        assert!(ReleaseChannel::from_str("unknown").is_err());
+
+        let pre_alpha = ReleaseChannel::PreAlpha;
+        assert_eq!(pre_alpha.dev_name(), "pre-alpha");
+        assert_eq!(pre_alpha.display_name(), "NewVim Pre-Alpha");
+        assert!(!pre_alpha.poll_for_updates());
+        assert_eq!(pre_alpha.release_query_param(), None);
+        if cfg!(target_os = "macos") {
+            assert_eq!(pre_alpha.app_id(), "dev.newvim.NewVim.prealpha");
+        } else {
+            assert_eq!(pre_alpha.app_id(), "dev.newvim.NewVim-PreAlpha");
+        }
+
+        if option_env!("ZED_RELEASE_CHANNEL").is_none()
+            && env::var("ZED_RELEASE_CHANNEL").is_err()
+            && env::var("ZED_APP_VERSION").is_err()
+        {
+            let version = AppVersion::load(
+                "0.1.0",
+                Some("42"),
+                Some(AppCommitSha::new("abcdef1234567".to_string())),
+            );
+            assert_eq!(version.build.as_str(), "pre-alpha.42.abcdef1234567");
+        }
     }
 }

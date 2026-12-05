@@ -942,7 +942,7 @@ impl SettingsStore {
         Ok(())
     }
 
-    /// Parses the default settings JSON and folds any `dev`/`nightly`/`preview`/`stable`
+    /// Parses the default settings JSON and folds any `dev`/`pre-alpha`/`nightly`/`preview`/`stable`
     /// release-channel overrides and `macos`/`linux`/`windows` platform overrides into
     /// the returned [`SettingsContent`].
     ///
@@ -1810,18 +1810,24 @@ mod tests {
 
     #[gpui::test]
     fn test_default_settings_release_channel_overrides(cx: &mut App) {
-        // The test deals with overrides and should ignore the other set-ups (Preview and Stable runs)
-        if *release_channel::RELEASE_CHANNEL != release_channel::ReleaseChannel::Dev {
-            return;
-        }
+        let current_channel = *release_channel::RELEASE_CHANNEL;
+        let current_key = current_channel.dev_name();
+        let other_key = if current_channel == release_channel::ReleaseChannel::Stable {
+            "dev"
+        } else {
+            "stable"
+        };
 
         let mut defaults: serde_json::Value =
             crate::parse_json_with_comments(&default_settings()).unwrap();
         let root = defaults
             .as_object_mut()
             .expect("default settings must be a JSON object");
-        root.insert("dev".into(), serde_json::json!({ "auto_update": false }));
-        root.insert("stable".into(), serde_json::json!({ "auto_update": true }));
+        root.insert(
+            current_key.into(),
+            serde_json::json!({ "auto_update": false }),
+        );
+        root.insert(other_key.into(), serde_json::json!({ "auto_update": true }));
         let defaults_with_overrides = serde_json::to_string(&defaults).unwrap();
 
         let mut store = SettingsStore::new(cx, &defaults_with_overrides);
@@ -1830,7 +1836,7 @@ mod tests {
         assert_eq!(
             store.get::<AutoUpdateSetting>(None),
             &AutoUpdateSetting { auto_update: false },
-            "dev override from default settings should apply",
+            "{current_key} override from default settings should apply",
         );
     }
 

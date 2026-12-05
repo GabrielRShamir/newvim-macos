@@ -66,33 +66,42 @@ impl std::fmt::Display for PixelSetting {
 
 /// Defines a settings override struct where each field is
 /// `Option<Box<SettingsContent>>`, along with:
-/// - `OVERRIDE_KEYS`: a `&[&str]` of the field names (the JSON keys)
+/// - `OVERRIDE_KEYS`: a `&[&str]` of the JSON override keys
 /// - `get_by_key(&self, key) -> Option<&SettingsContent>`: accessor by key
 ///
 /// The field list is the single source of truth for the override key strings.
 macro_rules! settings_overrides {
     (
         $(#[$attr:meta])*
-        pub struct $name:ident { $($field:ident),* $(,)? }
+        pub struct $name:ident { $($field:ident $(=> $key:literal)?),* $(,)? }
     ) => {
         $(#[$attr])*
         pub struct $name {
-            $(pub $field: Option<Box<SettingsContent>>,)*
+            $(
+                $(#[serde(rename = $key)])?
+                pub $field: Option<Box<SettingsContent>>,
+            )*
         }
 
         impl $name {
-            /// The JSON override keys, derived from the field names on this struct.
-            pub const OVERRIDE_KEYS: &[&str] = &[$(stringify!($field)),*];
+            /// The JSON override keys, derived from the field definitions on this struct.
+            pub const OVERRIDE_KEYS: &[&str] = &[$(settings_overrides!(@key $field $(=> $key)?)),*];
 
             /// Look up an override by its JSON key name.
             pub fn get_by_key(&self, key: &str) -> Option<&SettingsContent> {
                 match key {
-                    $(stringify!($field) => self.$field.as_deref(),)*
+                    $(settings_overrides!(@key $field $(=> $key)?) => self.$field.as_deref(),)*
                     _ => None,
                 }
             }
         }
-    }
+    };
+    (@key $field:ident => $key:literal) => {
+        $key
+    };
+    (@key $field:ident) => {
+        stringify!($field)
+    };
 }
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
@@ -390,7 +399,7 @@ impl RootUserSettings for UserSettingsContent {
 settings_overrides! {
     #[with_fallible_options]
     #[derive(Debug, Default, PartialEq, Clone, Serialize, Deserialize, JsonSchema, MergeFrom)]
-    pub struct ReleaseChannelOverrides { dev, nightly, preview, stable }
+    pub struct ReleaseChannelOverrides { dev, pre_alpha => "pre-alpha", nightly, preview, stable }
 }
 
 settings_overrides! {
