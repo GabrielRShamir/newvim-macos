@@ -28,13 +28,15 @@ fn pre_alpha_app_database_preserves_dev_workspaces_in_isolated_user_data_dir() {
         .unwrap();
     let user_data_dir = tempdir.path();
 
-    paths::set_custom_data_dir(user_data_dir.to_str().expect("valid UTF-8 temp path"));
+    let custom_data_dir =
+        paths::set_custom_data_dir(user_data_dir.to_str().expect("valid UTF-8 temp path"));
     let db_dir = paths::database_dir();
-    assert!(
-        db_dir.starts_with(user_data_dir),
+    assert_eq!(
+        db_dir.as_path(),
+        custom_data_dir.join("db").as_path(),
         "isolated user-data-dir must own database_dir: {} vs {}",
         db_dir.display(),
-        user_data_dir.display(),
+        custom_data_dir.display(),
     );
 
     if option_env!("ZED_RELEASE_CHANNEL").is_none() && std::env::var("ZED_RELEASE_CHANNEL").is_err()
