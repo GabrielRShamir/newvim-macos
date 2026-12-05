@@ -13,6 +13,7 @@ use std::{
     path::PathBuf,
     process::ExitStatus,
     sync::{Arc, mpsc},
+    time::Duration,
 };
 
 mod hyperlinks;
@@ -24,7 +25,14 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize};
 use regex::{Regex, RegexBuilder};
 use termwiz::{
     color::ColorAttribute,
-    escape::{Action, parser::Parser},
+    escape::{
+        Action, CSI, Esc, EscCode,
+        csi::{
+            Cursor as CsiCursor, DecPrivateMode, DecPrivateModeCode, Mode, TerminalMode,
+            TerminalModeCode,
+        },
+        parser::Parser,
+    },
     surface::{CursorShape as WezCursorShape, CursorVisibility},
 };
 use util::paths::PathStyle;
@@ -116,11 +124,14 @@ pub(super) struct EngineTermConfig {
     pub(super) scrolling_history: usize,
     cursor_shape: SettingsCursorShape,
     osc52: bool,
+    /// The theme's colours, shared with every emulator built from this config.
+    palette: Arc<Mutex<ColorPalette>>,
 }
 
 #[derive(Debug)]
 struct WezConfig {
     scrollback: usize,
+    palette: Arc<Mutex<ColorPalette>>,
 }
 
 impl TerminalConfiguration for WezConfig {
@@ -128,11 +139,27 @@ impl TerminalConfiguration for WezConfig {
         self.scrollback
     }
 
-    // shortcut: OSC 4/10/11 colour queries are answered from WezTerm's default
-    // palette, not the theme; feed theme colours in here when a program needs them.
+    /// Answers OSC 4/10/11/12 colour queries until a program overrides a colour.
     fn color_palette(&self) -> ColorPalette {
-        ColorPalette::default()
+        self.palette.lock().clone()
     }
+}
+
+/// Sets the colours programs get when they query the palette. `color` takes
+/// Alacritty's indices: 0..=255, then foreground, background and cursor.
+pub(super) fn set_theme_colors(config: &EngineTermConfig, color: impl Fn(usize) -> Rgb) {
+    let color = |index| {
+        let Rgb { r, g, b } = color(index);
+        (r, g, b).into()
+    };
+    let mut palette = config.palette.lock();
+    for (index, entry) in palette.colors.0.iter_mut().enumerate() {
+        *entry = color(index);
+    }
+    palette.foreground = color(256);
+    palette.background = color(257);
+    palette.cursor_bg = color(258);
+    palette.cursor_border = color(258);
 }
 
 /// The emulator plus the state `wezterm-term` leaves to the embedder.
@@ -144,8 +171,11 @@ pub(super) struct EngineTerm {
     /// Some while vi mode is on; the line is a stable row index.
     vi_cursor: Option<Point>,
     alternate_scroll: bool,
+    /// Mirrors `wezterm-term`'s private LNM flag.
+    newline_mode: bool,
     cursor_shape: SettingsCursorShape,
     pty_writer: PtyWriter,
+    events: EventSender,
 }
 
 impl EngineTerm {
@@ -234,21 +264,53 @@ impl EngineTerm {
     }
 
     /// Runs output through the emulator, keeping a scrolled viewport on the same
-    /// text. Returns whether cursor blinking changed.
-    fn advance(&mut self, f: impl FnOnce(&mut wezterm_term::Terminal)) -> bool {
+    /// text.
+    fn perform(&mut self, actions: Vec<Action>) {
+        for action in &actions {
+            self.track_modes(action);
+        }
         let alt_screen = self.term.is_alt_screen_active();
         let origin = self.origin();
         let blinking = cursor_blinking(self);
-        f(&mut self.term);
+        self.term.perform_actions(actions);
         if self.display_offset > 0 && alt_screen == self.term.is_alt_screen_active() {
             let scrolled = (self.origin() - origin).max(0) as usize;
             self.display_offset = (self.display_offset + scrolled).min(self.history());
         }
-        blinking != cursor_blinking(self)
+        if blinking != cursor_blinking(self) {
+            self.events.send(TerminalBackendEvent::CursorBlinkingChange);
+        }
     }
 
-    fn perform(&mut self, actions: Vec<Action>) -> bool {
-        self.advance(|term| term.perform_actions(actions))
+    /// Tracks the modes `wezterm-term` keeps private (LNM) or ignores (`?1007`).
+    fn track_modes(&mut self, action: &Action) {
+        const ALTERNATE_SCROLL: DecPrivateMode = DecPrivateMode::Unspecified(1007);
+        const NEWLINE: TerminalMode = TerminalMode::Code(TerminalModeCode::AutomaticNewline);
+        match action {
+            Action::CSI(CSI::Mode(Mode::SetDecPrivateMode(ALTERNATE_SCROLL))) => {
+                self.alternate_scroll = true;
+            }
+            Action::CSI(CSI::Mode(Mode::ResetDecPrivateMode(ALTERNATE_SCROLL))) => {
+                self.alternate_scroll = false;
+            }
+            Action::CSI(CSI::Mode(Mode::SetMode(NEWLINE))) => self.newline_mode = true,
+            // `wezterm-term` also leaves LNM on a full reset and whenever it
+            // restores the cursor.
+            Action::CSI(
+                CSI::Mode(
+                    Mode::ResetMode(NEWLINE)
+                    | Mode::ResetDecPrivateMode(DecPrivateMode::Code(
+                        DecPrivateModeCode::SaveCursor
+                        | DecPrivateModeCode::ClearAndEnableAlternateScreen,
+                    )),
+                )
+                | CSI::Cursor(CsiCursor::RestoreCursor),
+            )
+            | Action::Esc(Esc::Code(EscCode::FullReset | EscCode::DecRestoreCursorPosition)) => {
+                self.newline_mode = false;
+            }
+            _ => {}
+        }
     }
 
     fn modes(&self) -> Modes {
@@ -264,10 +326,8 @@ impl EngineTerm {
             (term.dec_auto_wrap_enabled(), Modes::LINE_WRAP),
             (term.dec_origin_mode_enabled(), Modes::ORIGIN),
             (term.insert_mode_enabled(), Modes::INSERT),
-            // shortcut: LNM (LINE_FEED_NEW_LINE) is private in wezterm-term and only
-            // shown in the debug view; read it if keys ever depend on it.
+            (self.newline_mode, Modes::LINE_FEED_NEW_LINE),
             (term.focus_tracking_enabled(), Modes::FOCUS_IN_OUT),
-            // shortcut: follows the setting only; `CSI ? 1007 h/l` from programs is ignored.
             (self.alternate_scroll, Modes::ALTERNATE_SCROLL),
             (term.bracketed_paste_enabled(), Modes::BRACKETED_PASTE),
             (
@@ -526,6 +586,7 @@ pub(super) fn display_only_term_config(
         scrolling_history,
         cursor_shape,
         osc52: false,
+        palette: Default::default(),
     }
 }
 
@@ -537,6 +598,7 @@ pub(super) fn pty_term_config(
         scrolling_history,
         cursor_shape,
         osc52: true,
+        palette: Default::default(),
     }
 }
 
@@ -555,12 +617,24 @@ pub(super) fn pty_options(
     shell: Option<(String, Vec<String>)>,
     working_directory: Option<PathBuf>,
     env: impl IntoIterator<Item = (String, String)>,
-    // shortcut: portable-pty always quotes Windows arguments its own way; honour
-    // this flag (raw args for cmd.exe) if a Windows shell misparses them.
-    #[cfg(windows)] _escape_args: bool,
+    #[cfg(windows)] escape_args: bool,
 ) -> CommandBuilder {
     let mut command = match shell {
         Some((program, args)) => {
+            // cmd.exe wants its arguments unquoted, and portable-pty quotes any
+            // argument with a space in it, so pass the words one by one.
+            // shortcut: an argument containing `"` is still backslash-escaped,
+            // portable-pty has no raw command line; upgrade when it gains one.
+            #[cfg(windows)]
+            let args = if escape_args {
+                args
+            } else {
+                args.iter()
+                    .flat_map(|arg| arg.split(' '))
+                    .filter(|word| !word.is_empty())
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            };
             let mut command = CommandBuilder::new(program);
             command.args(args);
             command
@@ -614,6 +688,7 @@ pub(super) fn new_term(
         terminal_size(bounds),
         Arc::new(WezConfig {
             scrollback: config.scrolling_history,
+            palette: config.palette.clone(),
         }),
         "NewVim",
         env!("CARGO_PKG_VERSION"),
@@ -621,7 +696,7 @@ pub(super) fn new_term(
     );
     term.set_notification_handler(Box::new(events.clone()));
     if config.osc52 {
-        let clipboard: Arc<dyn Clipboard> = Arc::new(events);
+        let clipboard: Arc<dyn Clipboard> = Arc::new(events.clone());
         term.set_clipboard(&clipboard);
     }
 
@@ -631,12 +706,14 @@ pub(super) fn new_term(
         selection: None,
         vi_cursor: None,
         alternate_scroll: matches!(alternate_scroll, AlternateScroll::On),
+        newline_mode: false,
         cursor_shape: config.cursor_shape,
         pty_writer,
+        events,
     }))
 }
 
-/// Starts the PTY reader and writer threads.
+/// Starts the PTY reader, child waiter and writer threads.
 pub(super) fn spawn_event_loop(
     term: Arc<EngineTermLock>,
     events_tx: UnboundedSender<PtyEvent>,
@@ -653,30 +730,38 @@ pub(super) fn spawn_event_loop(
     let pty_writer = term.lock().pty_writer.clone();
     *pty_writer.lock() = Some(master.take_writer().context("failed to take pty writer")?);
 
+    let (reader_done_tx, reader_done_rx) = mpsc::channel::<()>();
+    let reader_events = events.clone();
     std::thread::Builder::new()
         .name("terminal pty reader".into())
         .spawn(move || {
+            // Dropped, and so seen by the child waiter, when this thread ends.
+            let _reader_done_tx = reader_done_tx;
+            let mut parser = OutputParser::new();
             let mut buffer = vec![0u8; 64 * 1024];
             loop {
                 match reader.read(&mut buffer) {
                     Ok(0) => break,
                     Ok(count) => {
-                        let blinking_changed = term
-                            .lock()
-                            .advance(|term| term.advance_bytes(&buffer[..count]));
-                        if blinking_changed {
-                            events.send(TerminalBackendEvent::CursorBlinkingChange);
-                        }
-                        events.send(TerminalBackendEvent::Wakeup);
+                        parser.advance(&mut term.lock(), &buffer[..count]);
+                        reader_events.send(TerminalBackendEvent::Wakeup);
                     }
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                     // EIO is how a PTY reports that the child side closed.
                     Err(_) => break,
                 }
             }
-            // shortcut: waits for EOF, so a background job holding the PTY open
-            // delays the exit event; watch the child separately if that bites.
-            let event = match wait_for_child(&mut child) {
+        })
+        .context("failed to spawn pty reader thread")?;
+
+    std::thread::Builder::new()
+        .name("terminal child waiter".into())
+        .spawn(move || {
+            let status = wait_for_child(&mut child);
+            // Let the reader show the child's last output first, but don't wait
+            // on a background job that keeps the PTY open.
+            reader_done_rx.recv_timeout(Duration::from_millis(100)).ok();
+            let event = match status {
                 Ok(status) => TerminalBackendEvent::ChildExit(status),
                 Err(error) => {
                     log::error!("failed to wait for terminal child: {error}");
@@ -685,7 +770,7 @@ pub(super) fn spawn_event_loop(
             };
             events.send(event);
         })
-        .context("failed to spawn pty reader thread")?;
+        .context("failed to spawn child waiter thread")?;
 
     let (sender, receiver) = mpsc::channel();
     std::thread::Builder::new()
@@ -1723,6 +1808,90 @@ mod tests {
             (Some(extra), Some(converted_extra)) => assert!(Arc::ptr_eq(extra, converted_extra)),
             _ => panic!("expected extra storage on both cells"),
         }
+    }
+
+    #[test]
+    fn programs_toggle_alternate_scroll_and_newline_mode() {
+        let term = test_term(20, 5);
+        assert!(term.lock().modes().contains(Modes::ALTERNATE_SCROLL));
+        feed(&term, "\x1b[?1007l\x1b[20h");
+        let modes = term.lock().modes();
+        assert!(!modes.contains(Modes::ALTERNATE_SCROLL));
+        assert!(modes.contains(Modes::LINE_FEED_NEW_LINE));
+
+        // In newline mode a line feed also returns the carriage.
+        feed(&term, "ab\ncd");
+        assert_eq!(content_text(&term.lock()).trim_end(), "ab\ncd");
+
+        feed(&term, "\x1b[?1007h\x1b[20l");
+        let modes = term.lock().modes();
+        assert!(modes.contains(Modes::ALTERNATE_SCROLL));
+        assert!(!modes.contains(Modes::LINE_FEED_NEW_LINE));
+    }
+
+    /// Feeds `bytes` plus a device attributes query, and returns every reply up
+    /// to the answer to that query.
+    fn replies(term: &Arc<EngineTermLock>, bytes: &str) -> String {
+        #[derive(Clone, Default)]
+        struct Replies(Arc<Mutex<Vec<u8>>>);
+        impl io::Write for Replies {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                self.0.lock().extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let replies = Replies::default();
+        *term.lock().pty_writer.lock() = Some(Box::new(replies.clone()));
+        feed(term, &format!("{bytes}\x1b[c"));
+        // `wezterm-term` answers from its own writer thread.
+        for _ in 0..500 {
+            let text = String::from_utf8(replies.0.lock().clone()).unwrap();
+            if text.ends_with('c') {
+                return text;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("no reply to the device attributes query");
+    }
+
+    #[test]
+    fn colour_queries_are_answered_from_theme_colours() {
+        let (events_tx, _events_rx) = futures::channel::mpsc::unbounded();
+        let config = pty_term_config(1000, SettingsCursorShape::default());
+        let term = new_term(
+            &config,
+            TerminalBounds::default(),
+            events_tx,
+            AlternateScroll::On,
+            0,
+        );
+        set_theme_colors(&config, |index| Rgb {
+            r: index as u8,
+            g: (index >> 8) as u8,
+            b: 0x80,
+        });
+
+        let text = replies(&term, "\x1b]4;7;?\x07\x1b]10;?\x07\x1b]11;?\x07");
+        assert!(text.contains("\x1b]4;7;rgb:0707/0000/8080"), "{text:?}");
+        assert!(text.contains("\x1b]10;rgb:0000/0101/8080"), "{text:?}");
+        assert!(text.contains("\x1b]11;rgb:0101/0101/8080"), "{text:?}");
+
+        // A colour the program set wins over the theme's.
+        let text = replies(&term, "\x1b]11;rgb:12/34/56\x07\x1b]11;?\x07");
+        assert!(text.contains("\x1b]11;rgb:1212/3434/5656"), "{text:?}");
+    }
+
+    /// Reading the clipboard over OSC 52 was off by default before the engine
+    /// swap (Alacritty's `Osc52::OnlyCopy`), and stays off.
+    #[test]
+    fn clipboard_read_requests_are_ignored() {
+        let term = test_term(20, 5);
+        let text = replies(&term, "\x1b]52;c;?\x07");
+        assert!(!text.contains("]52"), "{text:?}");
     }
 
     #[test]

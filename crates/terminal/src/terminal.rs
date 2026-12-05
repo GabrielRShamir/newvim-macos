@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use settings::Settings;
 use task::{HideStrategy, Shell, ShellKind, SpawnInTerminal};
 use terminal_settings::{AlternateScroll, CursorShape as SettingsCursorShape, TerminalSettings};
-use theme::Theme;
+use theme::{ActiveTheme as _, Theme};
 use util::{ResultExt as _, paths::PathStyle, truncate_and_trailoff};
 
 #[cfg(unix)]
@@ -64,7 +64,7 @@ use crate::wezterm::{
     last_non_empty_lines, make_content, new_term, open_pty, pty_options, pty_term_config,
     renderable_cells, resize, screen_lines, scroll_display, scroll_to_point, search_matches,
     selection_text, set_default_cursor_style, set_selection as set_term_selection,
-    spawn_event_loop, toggle_vi_mode as toggle_term_vi_mode, total_lines,
+    set_theme_colors, spawn_event_loop, toggle_vi_mode as toggle_term_vi_mode, total_lines,
     update_selection as update_term_selection, update_selection_to_vi_cursor,
     update_vi_cursor_for_scroll, used_lines, vi_goto_point, vi_motion,
 };
@@ -1381,6 +1381,7 @@ impl TerminalBuilder {
     }
 
     pub fn subscribe(mut self, cx: &Context<Terminal>) -> Terminal {
+        self.terminal.sync_theme_colors(cx);
         //Event loop
         self.terminal.event_loop_task = cx.spawn(async move |terminal, cx| {
             while let Some(event) = self.events_rx.next().await {
@@ -2419,7 +2420,27 @@ impl Terminal {
         self.input(paste_text.into_bytes());
     }
 
+    /// Programs asking for colours (OSC 4/10/11/12) get the theme's.
+    fn sync_theme_colors(&self, cx: &App) {
+        // Headless hosts and tests may run without a theme.
+        if !cx.has_global::<theme::GlobalTheme>() {
+            return;
+        }
+        let theme = cx.theme();
+        set_theme_colors(&self.term_config, |index| {
+            let color = gpui::Rgba::from(get_color_at_index(index, theme));
+            let channel = |value: f32| (value * color.a * 255.) as u8;
+            Rgb {
+                r: channel(color.r),
+                g: channel(color.g),
+                b: channel(color.b),
+            }
+        });
+    }
+
     pub fn sync(&mut self, mode: MouseInputMode, window: &mut Window, cx: &mut Context<Self>) {
+        // Cheap enough to redo every frame, which also follows theme changes.
+        self.sync_theme_colors(cx);
         let term = self.term.clone();
         let mut terminal = term.lock();
         //Note that the ordering of events matters for event processing
@@ -4271,6 +4292,30 @@ mod tests {
             content_after.contains("from_injection"),
             "expected injected output to appear, got: {content_after}"
         );
+    }
+
+    /// A background job that keeps the PTY open must not delay the exit event.
+    /// (macOS hangs the PTY up when the shell exits, so this only bites on Linux.)
+    #[cfg(unix)]
+    #[gpui::test]
+    async fn test_child_exit_is_noticed_while_pty_stays_open(cx: &mut TestAppContext) {
+        cx.executor().allow_parking();
+        init_test(cx);
+
+        let started = std::time::Instant::now();
+        let terminal = build_test_terminal_with_arguments(
+            cx,
+            "/bin/sh".to_string(),
+            vec![
+                "-c".to_string(),
+                "trap '' HUP; sleep 20 & exit 3".to_string(),
+            ],
+        )
+        .await;
+        let exit_status =
+            terminal.read_with(cx, |terminal, cx| terminal.wait_for_completed_task(cx));
+        assert_eq!(exit_status.await.and_then(|status| status.code()), Some(3));
+        assert!(started.elapsed() < Duration::from_secs(10));
     }
 
     /// An interactive shell on the wezterm engine: typed input reaches it through
