@@ -16,6 +16,7 @@ pub use remote_client::{
 pub use remote_identity::RemoteConnectionIdentity;
 pub use transport::docker::DockerConnectionOptions;
 pub use transport::ssh::{SshConnectionOptions, SshPortForwardOption};
+pub use transport::tailscale_check::tailscale_approval_url;
 pub use transport::wsl::WslConnectionOptions;
 #[cfg(target_os = "windows")]
 pub use transport::wsl::wsl_path_to_windows_path;

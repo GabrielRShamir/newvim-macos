@@ -8,9 +8,8 @@ use anyhow::{Context as _, Result, anyhow};
 use async_trait::async_trait;
 use collections::HashMap;
 use futures::{
-    AsyncReadExt as _, AsyncWriteExt as _, FutureExt as _,
+    AsyncReadExt as _, AsyncWriteExt as _,
     channel::mpsc::{Sender, UnboundedReceiver, UnboundedSender},
-    select_biased,
 };
 use gpui::{App, AppContext as _, AsyncApp, Task};
 use parking_lot::Mutex;
@@ -40,7 +39,7 @@ use util::{
 };
 
 /// How long to wait for SSH to connect when no askpass prompt has opened.
-const SSH_CONNECTION_PROMPT_TIMEOUT: Duration = Duration::from_secs(17);
+pub(crate) const SSH_CONNECTION_PROMPT_TIMEOUT: Duration = Duration::from_secs(17);
 
 pub(crate) struct SshRemoteConnection {
     socket: SshSocket,
@@ -153,6 +152,10 @@ pub struct SshConnectionOptions {
 
     pub nickname: Option<String>,
     pub upload_binary_over_ssh: bool,
+    /// Only true for peers known to run Tailscale SSH, enabling check-mode browser approval URL
+    /// detection on master stderr.
+    #[serde(default)]
+    pub allow_tailscale_check_mode: bool,
 }
 
 impl From<settings_content::SshConnection> for SshConnectionOptions {
@@ -165,6 +168,7 @@ impl From<settings_content::SshConnection> for SshConnectionOptions {
             args: Some(val.args),
             nickname: val.nickname,
             upload_binary_over_ssh: val.upload_binary_over_ssh.unwrap_or_default(),
+            allow_tailscale_check_mode: false,
             port_forwards: val.port_forwards,
             connection_timeout: val.connection_timeout,
         }
@@ -302,6 +306,7 @@ impl RemoteEnvironment {
 
 struct MasterProcess {
     process: Child,
+    _stderr_drain_task: Option<Task<()>>,
 }
 
 #[cfg(not(windows))]
@@ -336,17 +341,24 @@ impl MasterProcess {
 
         let process = master_process.args(destination_args).spawn()?;
 
-        Ok(MasterProcess { process })
+        Ok(MasterProcess {
+            process,
+            _stderr_drain_task: None,
+        })
     }
 
-    pub async fn wait_connected(&mut self) -> Result<()> {
+    pub fn wait_connected_future(
+        &mut self,
+    ) -> Result<impl std::future::Future<Output = Result<()>> + Send + 'static> {
         let Some(mut stdout) = self.process.stdout.take() else {
             anyhow::bail!("ssh process stdout capture failed");
         };
 
-        let mut output = Vec::new();
-        stdout.read_to_end(&mut output).await?;
-        Ok(())
+        Ok(async move {
+            let mut output = Vec::new();
+            stdout.read_to_end(&mut output).await?;
+            Ok(())
+        })
     }
 }
 
@@ -384,30 +396,37 @@ impl MasterProcess {
 
         let process = master_process.spawn()?;
 
-        Ok(MasterProcess { process })
+        Ok(MasterProcess {
+            process,
+            _stderr_drain_task: None,
+        })
     }
 
-    pub async fn wait_connected(&mut self) -> Result<()> {
+    pub fn wait_connected_future(
+        &mut self,
+    ) -> Result<impl std::future::Future<Output = Result<()>> + Send + 'static> {
         use smol::io::AsyncBufReadExt;
 
         let Some(stdout) = self.process.stdout.take() else {
             anyhow::bail!("ssh process stdout capture failed");
         };
 
-        let mut reader = smol::io::BufReader::new(stdout);
+        Ok(async move {
+            let mut reader = smol::io::BufReader::new(stdout);
+            let mut line = String::new();
 
-        let mut line = String::new();
+            loop {
+                line.clear();
+                let n = reader.read_line(&mut line).await?;
+                if n == 0 {
+                    anyhow::bail!("ssh process exited before connection established");
+                }
 
-        loop {
-            let n = reader.read_line(&mut line).await?;
-            if n == 0 {
-                anyhow::bail!("ssh process exited before connection established");
+                if line.contains(Self::CONNECTION_ESTABLISHED_MAGIC) {
+                    return Ok(());
+                }
             }
-
-            if line.contains(Self::CONNECTION_ESTABLISHED_MAGIC) {
-                return Ok(());
-            }
-        }
+        })
     }
 }
 
@@ -807,8 +826,6 @@ impl SshRemoteConnection {
         delegate: Arc<dyn RemoteClientDelegate>,
         cx: &mut AsyncApp,
     ) -> Result<Self> {
-        use askpass::AskPassResult;
-
         let temp_dir = tempfile::Builder::new()
             .prefix("zed-ssh-session")
             .tempdir()?;
@@ -825,9 +842,15 @@ impl SshRemoteConnection {
             let socket = SshSocket::new(connection_options, reused_path).await?;
             (socket, None)
         } else {
+            let (askpass_opened_tx, askpass_opened_rx) = futures::channel::oneshot::channel();
+            let askpass_opened_tx = Arc::new(Mutex::new(Some(askpass_opened_tx)));
             let askpass_delegate = askpass::AskPassDelegate::new_with_cancellation(cx, {
                 let delegate = delegate.clone();
+                let askpass_opened_tx = askpass_opened_tx.clone();
                 move |prompt, tx, cancellation, cx| {
+                    if let Some(opened_tx) = askpass_opened_tx.lock().take() {
+                        opened_tx.send(()).ok();
+                    }
                     delegate.ask_password(prompt, tx, cancellation, cx)
                 }
             });
@@ -849,38 +872,20 @@ impl SshRemoteConnection {
                 connection_options.ssh_destination_args(),
             )?;
 
-            let result = select_biased! {
-                result = askpass.run(Some(SSH_CONNECTION_PROMPT_TIMEOUT)).fuse() => {
-                    match result {
-                        AskPassResult::CancelledByUser => {
-                            master_process.as_mut().kill().ok();
-                            anyhow::bail!("SSH connection canceled")
-                        }
-                        AskPassResult::Timedout => {
-                            anyhow::bail!("connecting to host timed out")
-                        }
-                    }
-                }
-                _ = master_process.wait_connected().fuse() => {
-                    anyhow::Ok(())
-                }
-            };
-
-            if let Err(e) = result {
-                return Err(e.context("Failed to connect to host"));
-            }
-
-            if master_process.as_mut().try_status()?.is_some() {
-                let mut output = Vec::new();
-                let mut stderr = master_process.as_mut().stderr.take().unwrap();
-                stderr.read_to_end(&mut output).await?;
-
-                let error_message = format!(
-                    "failed to connect: {}",
-                    String::from_utf8_lossy(&output).trim()
-                );
-                anyhow::bail!(error_message);
-            }
+            let wait_connected = master_process.wait_connected_future()?;
+            master_process._stderr_drain_task = super::tailscale_check::wait_for_master_connection(
+                master_process.as_mut(),
+                wait_connected,
+                &mut askpass,
+                askpass_opened_rx,
+                Some(&socket_path),
+                connection_options.allow_tailscale_check_mode,
+                SSH_CONNECTION_PROMPT_TIMEOUT,
+                super::tailscale_check::CHECK_MODE_APPROVAL_TIMEOUT,
+                &delegate,
+                cx,
+            )
+            .await?;
 
             let socket = SshSocket::new(connection_options, socket_path).await?;
             drop(askpass);
@@ -889,9 +894,15 @@ impl SshRemoteConnection {
 
         #[cfg(windows)]
         let (socket, master_process_option) = {
+            let (askpass_opened_tx, askpass_opened_rx) = futures::channel::oneshot::channel();
+            let askpass_opened_tx = Arc::new(Mutex::new(Some(askpass_opened_tx)));
             let askpass_delegate = askpass::AskPassDelegate::new_with_cancellation(cx, {
                 let delegate = delegate.clone();
+                let askpass_opened_tx = askpass_opened_tx.clone();
                 move |prompt, tx, cancellation, cx| {
+                    if let Some(opened_tx) = askpass_opened_tx.lock().take() {
+                        opened_tx.send(()).ok();
+                    }
                     delegate.ask_password(prompt, tx, cancellation, cx)
                 }
             });
@@ -909,38 +920,20 @@ impl SshRemoteConnection {
                 connection_options.ssh_destination_args(),
             )?;
 
-            let result = select_biased! {
-                result = askpass.run(Some(SSH_CONNECTION_PROMPT_TIMEOUT)).fuse() => {
-                    match result {
-                        AskPassResult::CancelledByUser => {
-                            master_process.as_mut().kill().ok();
-                            anyhow::bail!("SSH connection canceled")
-                        }
-                        AskPassResult::Timedout => {
-                            anyhow::bail!("connecting to host timed out")
-                        }
-                    }
-                }
-                _ = master_process.wait_connected().fuse() => {
-                    anyhow::Ok(())
-                }
-            };
-
-            if let Err(e) = result {
-                return Err(e.context("Failed to connect to host"));
-            }
-
-            if master_process.as_mut().try_status()?.is_some() {
-                let mut output = Vec::new();
-                let mut stderr = master_process.as_mut().stderr.take().unwrap();
-                stderr.read_to_end(&mut output).await?;
-
-                let error_message = format!(
-                    "failed to connect: {}",
-                    String::from_utf8_lossy(&output).trim()
-                );
-                anyhow::bail!(error_message);
-            }
+            let wait_connected = master_process.wait_connected_future()?;
+            master_process._stderr_drain_task = super::tailscale_check::wait_for_master_connection(
+                master_process.as_mut(),
+                wait_connected,
+                &mut askpass,
+                askpass_opened_rx,
+                None,
+                connection_options.allow_tailscale_check_mode,
+                SSH_CONNECTION_PROMPT_TIMEOUT,
+                super::tailscale_check::CHECK_MODE_APPROVAL_TIMEOUT,
+                &delegate,
+                cx,
+            )
+            .await?;
 
             let socket = SshSocket::new(
                 connection_options,
@@ -1995,6 +1988,7 @@ impl SshConnectionOptions {
             password: None,
             nickname: None,
             upload_binary_over_ssh: false,
+            allow_tailscale_check_mode: false,
             connection_timeout: None,
         })
     }

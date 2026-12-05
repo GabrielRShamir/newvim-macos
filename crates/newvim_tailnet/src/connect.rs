@@ -16,7 +16,7 @@ use newvim_tailscale::Peer;
 use release_channel::ReleaseChannel;
 use remote::{RemoteClientDelegate, RemoteConnectionOptions, RemotePlatform, SshConnectionOptions};
 use semver::Version;
-use ui::prelude::*;
+use ui::{ButtonLink, CopyButton, prelude::*};
 use workspace::{AppState, ModalView, MultiWorkspace, Workspace};
 
 use crate::address::Address;
@@ -58,9 +58,10 @@ pub fn open(
     let Some(modal) = modal.map(|modal| modal.downgrade()) else {
         return;
     };
+    let modal_window = window.window_handle();
     let delegate = Arc::new(Delegate {
         modal: modal.clone(),
-        window: window.window_handle(),
+        window: modal_window,
     });
 
     cx.spawn(async move |cx| {
@@ -119,15 +120,21 @@ pub fn open(
             opened.map(|_| ())
         }
         .await;
-        modal
-            .update(cx, |modal, cx| match connected {
-                Ok(()) => cx.emit(DismissEvent),
-                Err(error) => {
-                    log::error!("Tailscale remote open failed: {error:#}");
-                    modal.failure = Some(format!("{error:#}").into());
-                    modal.asking = None;
-                    cx.notify();
-                }
+        modal_window
+            .update(cx, |_, window, cx| {
+                modal
+                    .update(cx, |modal, cx| match connected {
+                        Ok(()) => cx.emit(DismissEvent),
+                        Err(error) => {
+                            log::error!("Tailscale remote open failed: {error:#}");
+                            modal.failure = Some(format!("{error:#}").into());
+                            modal.approval_url = None;
+                            modal.asking = None;
+                            window.focus(&modal.focus_handle, cx);
+                            cx.notify();
+                        }
+                    })
+                    .ok()
             })
             .ok();
     })
@@ -168,6 +175,7 @@ async fn connection_options(
         nickname: Some(peer.host_name.clone()),
         // The device may have no internet access, and there is no download site anyway.
         upload_binary_over_ssh: true,
+        allow_tailscale_check_mode: peer.runs_ssh(),
         ..Default::default()
     }))
 }
@@ -247,7 +255,7 @@ impl RemoteClientDelegate for Delegate {
         cx.update(|cx| {
             self.modal
                 .update(cx, |modal, cx| {
-                    modal.status = status.into();
+                    modal.set_status(status);
                     cx.notify();
                 })
                 .ok()
@@ -259,6 +267,7 @@ pub struct ConnectModal {
     focus_handle: FocusHandle,
     title: SharedString,
     status: SharedString,
+    approval_url: Option<SharedString>,
     failure: Option<SharedString>,
     password: Entity<Editor>,
     /// What ssh is asking for, and where the answer goes.
@@ -283,11 +292,18 @@ impl ConnectModal {
             focus_handle: cx.focus_handle(),
             title: title.into(),
             status: "Connecting…".into(),
+            approval_url: None,
             failure: None,
             password,
             asking: None,
             _cancel: cancel,
         }
+    }
+
+    fn set_status(&mut self, status: String) {
+        self.approval_url =
+            remote::tailscale_approval_url(&status).map(|url| url.to_string().into());
+        self.status = status.into();
     }
 
     fn ask(
@@ -297,6 +313,7 @@ impl ConnectModal {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.approval_url = None;
         self.asking = Some((prompt.into(), tx));
         window.focus(&self.password.focus_handle(cx), cx);
         cx.notify();
@@ -314,6 +331,8 @@ impl ConnectModal {
                 .update(cx, |editor, cx| editor.set_text("", window, cx));
             window.focus(&self.focus_handle, cx);
             cx.notify();
+        } else if let Some(url) = &self.approval_url {
+            cx.open_url(url);
         }
     }
 
@@ -335,34 +354,62 @@ impl Render for ConnectModal {
             .p_3()
             .gap_2()
             .child(Headline::new(self.title.clone()).size(HeadlineSize::Small))
-            .map(|modal| match (&self.failure, &self.asking) {
-                (Some(failure), _) => modal
-                    .child(Label::new("Could not connect").color(Color::Error))
-                    .child(Label::new(failure.clone()).size(LabelSize::Small))
-                    .child(
-                        Label::new("Press Enter to close")
-                            .size(LabelSize::Small)
-                            .color(Color::Muted),
-                    ),
-                (None, Some((prompt, _))) => modal
-                    .child(Label::new(prompt.clone()).size(LabelSize::Small))
-                    .child(
-                        div()
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .border_1()
-                            .border_color(border)
-                            .child(self.password.clone()),
-                    ),
-                (None, None) => modal
-                    .child(Label::new(self.status.clone()).color(Color::Muted))
-                    .child(
-                        Label::new("Press Escape to stop")
-                            .size(LabelSize::Small)
-                            .color(Color::Muted),
-                    ),
-            })
+            .map(
+                |modal| match (&self.failure, &self.asking, &self.approval_url) {
+                    (Some(failure), _, _) => modal
+                        .child(Label::new("Could not connect").color(Color::Error))
+                        .child(Label::new(failure.clone()).size(LabelSize::Small))
+                        .child(
+                            Label::new("Press Enter to close")
+                                .size(LabelSize::Small)
+                                .color(Color::Muted),
+                        ),
+                    (None, Some((prompt, _)), _) => modal
+                        .child(Label::new(prompt.clone()).size(LabelSize::Small))
+                        .child(
+                            div()
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .border_1()
+                                .border_color(border)
+                                .child(self.password.clone()),
+                        ),
+                    (None, None, Some(url)) => modal
+                        .child(Label::new("Approve this connection in your browser"))
+                        .child(
+                            Label::new(url.clone())
+                                .size(LabelSize::Small)
+                                .color(Color::Muted)
+                                .line_clamp(3),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .child(
+                                    ButtonLink::new("Open in browser", url.to_string())
+                                        .label_size(LabelSize::Small)
+                                        .label_color(Color::Accent),
+                                )
+                                .child(
+                                    CopyButton::new("copy-approval-url", url.clone())
+                                        .tooltip_label("Copy approval link"),
+                                ),
+                        )
+                        .child(
+                            Label::new("Press Enter to open in browser, or Escape to stop")
+                                .size(LabelSize::Small)
+                                .color(Color::Muted),
+                        ),
+                    (None, None, None) => modal
+                        .child(Label::new(self.status.clone()).color(Color::Muted))
+                        .child(
+                            Label::new("Press Escape to stop")
+                                .size(LabelSize::Small)
+                                .color(Color::Muted),
+                        ),
+                },
+            )
     }
 }
 
@@ -390,5 +437,22 @@ mod tests {
             server_archive_name("windows", "aarch64"),
             "newvim-remote-server-windows-aarch64.zip"
         );
+    }
+
+    #[test]
+    fn approval_url_is_extracted_from_browser_approval_status() {
+        assert_eq!(
+            remote::tailscale_approval_url(
+                "Approve connection in browser: https://login.tailscale.com/a/0123456789abcdef"
+            ),
+            Some("https://login.tailscale.com/a/0123456789abcdef")
+        );
+        assert_eq!(
+            remote::tailscale_approval_url(
+                "Approve connection in browser: https://evil.example.com/a/xyz"
+            ),
+            None
+        );
+        assert_eq!(remote::tailscale_approval_url("Connecting"), None);
     }
 }
