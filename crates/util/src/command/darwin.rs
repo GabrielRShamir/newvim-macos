@@ -196,6 +196,7 @@ impl Command {
             None
         };
 
+        newvim_ledger::record_process_start(&self.program);
         spawn_posix_spawn(
             &self.program,
             &self.args,

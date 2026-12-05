@@ -68,6 +68,7 @@ members = [
     "crates/newvim_tabs",
     "crates/newvim_tabs_ui",
     "crates/newvim_tailnet",
+    "crates/newvim_ledger",
     "crates/newvim_tailscale",
     "crates/newvim_welcome",
     "crates/newvim_workspace_tools",
@@ -153,6 +154,7 @@ newvim_playground = { path = "crates/newvim_playground" }
 newvim_tailnet = { path = "crates/newvim_tailnet" }
 newvim_tabs = { path = "crates/newvim_tabs" }
 newvim_tabs_ui = { path = "crates/newvim_tabs_ui" }
+newvim_ledger = { path = "crates/newvim_ledger" }
 newvim_tailscale = { path = "crates/newvim_tailscale" }
 newvim_welcome = { path = "crates/newvim_welcome" }
 newvim_workspace_tools = { path = "crates/newvim_workspace_tools" }
