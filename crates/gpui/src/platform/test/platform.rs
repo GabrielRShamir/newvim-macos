@@ -57,6 +57,8 @@ pub(crate) struct TestPlatform {
     menus: RefCell<Vec<OwnedMenu>>,
     pub(crate) app_lifecycle_callback: RefCell<Option<Box<dyn FnMut(AppLifecyclePhase)>>>,
     pub(crate) memory_warning_callback: RefCell<Option<Box<dyn FnMut()>>>,
+    pub(crate) reduce_motion: Cell<bool>,
+    pub(crate) reduce_motion_callback: RefCell<Option<Box<dyn FnMut()>>>,
 }
 
 #[derive(Clone)]
@@ -266,6 +268,8 @@ impl TestPlatform {
             menus: Default::default(),
             app_lifecycle_callback: Default::default(),
             memory_warning_callback: Default::default(),
+            reduce_motion: Default::default(),
+            reduce_motion_callback: Default::default(),
         })
     }
 
@@ -708,6 +712,14 @@ impl Platform for TestPlatform {
 
     fn on_memory_warning(&self, callback: Box<dyn FnMut()>) {
         *self.memory_warning_callback.borrow_mut() = Some(callback);
+    }
+
+    fn should_reduce_motion(&self) -> bool {
+        self.reduce_motion.get()
+    }
+
+    fn on_reduce_motion_change(&self, callback: Box<dyn FnMut()>) {
+        *self.reduce_motion_callback.borrow_mut() = Some(callback);
     }
 
     fn set_app_identity(&self, identifier: &str, name: &str) {

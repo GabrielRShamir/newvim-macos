@@ -1182,4 +1182,22 @@ mod tests {
         assert_eq!(simulate_next_frame(&window, cx), 0);
         assert_eq!(*rendered_deltas.borrow(), vec![0.0]);
     }
+
+    #[gpui::test]
+    fn test_system_reduce_motion_stops_animation_frames(cx: &mut TestAppContext) {
+        cx.simulate_system_reduce_motion(true);
+        cx.update(|cx| cx.follow_system_reduce_motion());
+        let (rendered_deltas, window) = open_test_window(cx);
+        assert_eq!(simulate_next_frame(&window, cx), 0);
+        assert_eq!(*rendered_deltas.borrow(), vec![0.0]);
+
+        // Turning the system setting off brings motion back without a restart.
+        cx.simulate_system_reduce_motion(false);
+        assert!(!cx.update(|cx| cx.reduce_motion()));
+
+        // An explicit app choice stops following the system.
+        cx.update(|cx| cx.set_reduce_motion(false));
+        cx.simulate_system_reduce_motion(true);
+        assert!(!cx.update(|cx| cx.reduce_motion()));
+    }
 }
