@@ -201,6 +201,36 @@ pub struct ThemeColors {
     pub vim_helix_select_foreground: Hsla,
 
     // ===
+    // NewVim screens (start page, Settings)
+    // ===
+    /// Backdrop behind NewVim's start page and Settings panels.
+    pub newvim_desk_background: Hsla,
+    /// Sunken wells such as the Settings command line and file pane.
+    pub newvim_well_background: Hsla,
+    /// Fill of a module cartridge in the Settings rack.
+    pub newvim_cartridge_background: Hsla,
+    /// Edge of a module cartridge in the Settings rack.
+    pub newvim_cartridge_border: Hsla,
+    /// Pixel-font headings (PixelText).
+    pub newvim_title_foreground: Hsla,
+    /// Keyboard shortcut chips (KeyChip).
+    pub newvim_key_chip_background: Hsla,
+    /// Label inside a keyboard shortcut chip.
+    pub newvim_key_chip_foreground: Hsla,
+    /// Edge of a keyboard shortcut chip.
+    pub newvim_key_chip_border: Hsla,
+    /// Scanline sweep stripes; keep it translucent.
+    pub newvim_scanline: Hsla,
+    /// Console start page bezel around the screen.
+    pub newvim_bezel_background: Hsla,
+    /// Text printed on the Console bezel.
+    pub newvim_bezel_foreground: Hsla,
+    /// Console start page screen.
+    pub newvim_crt_background: Hsla,
+    /// Highlight for lines a setting change just wrote.
+    pub newvim_changed_line_background: Hsla,
+
+    // ===
     // Editor
     // ===
     pub editor_foreground: Hsla,

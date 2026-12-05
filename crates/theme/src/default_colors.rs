@@ -196,6 +196,19 @@ impl ThemeColors {
             vim_visual_block_foreground: system.transparent,
             vim_helix_normal_foreground: system.transparent,
             vim_helix_select_foreground: system.transparent,
+            newvim_desk_background: neutral().light().step_1(),
+            newvim_well_background: neutral().light().step_1(),
+            newvim_cartridge_background: neutral().light().step_3(),
+            newvim_cartridge_border: neutral().light().step_6(),
+            newvim_title_foreground: blue().light().step_11(),
+            newvim_key_chip_background: neutral().light().step_3(),
+            newvim_key_chip_foreground: neutral().light().step_10(),
+            newvim_key_chip_border: neutral().light().step_5(),
+            newvim_scanline: blue().light().step_11().alpha(0.3),
+            newvim_bezel_background: neutral().light().step_2(),
+            newvim_bezel_foreground: neutral().light().step_12(),
+            newvim_crt_background: neutral().light().step_1(),
+            newvim_changed_line_background: neutral().light_alpha().step_4(),
         }
     }
 
@@ -350,6 +363,19 @@ impl ThemeColors {
             vim_visual_block_foreground: system.transparent,
             vim_helix_normal_foreground: system.transparent,
             vim_helix_select_foreground: system.transparent,
+            newvim_desk_background: neutral().dark().step_1(),
+            newvim_well_background: neutral().dark().step_1(),
+            newvim_cartridge_background: neutral().dark().step_3(),
+            newvim_cartridge_border: neutral().dark().step_6(),
+            newvim_title_foreground: blue().dark().step_11(),
+            newvim_key_chip_background: neutral().dark().step_3(),
+            newvim_key_chip_foreground: neutral().dark().step_11(),
+            newvim_key_chip_border: neutral().dark().step_5(),
+            newvim_scanline: blue().dark().step_11().alpha(0.3),
+            newvim_bezel_background: neutral().dark().step_2(),
+            newvim_bezel_foreground: neutral().dark().step_12(),
+            newvim_crt_background: neutral().dark().step_1(),
+            newvim_changed_line_background: neutral().dark_alpha().step_4(),
         }
     }
 }

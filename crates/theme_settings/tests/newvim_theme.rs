@@ -8,22 +8,30 @@ const NEWVIM_THEME: &[u8] = include_bytes!("../../../assets/themes/newvim/newvim
 #[test]
 fn newvim_theme_loads_every_key() {
     let family = deserialize_user_theme(NEWVIM_THEME).expect("theme JSON parses");
-    assert_eq!(family.themes.len(), 1);
-    assert_eq!(family.themes[0].name, "NewVim Arcade");
+    let names: Vec<_> = family.themes.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["NewVim Arcade", "NewVim Arcade Light"]);
 
     let raw: serde_json::Value = serde_json_lenient::from_slice(NEWVIM_THEME).unwrap();
-    let raw_style = raw["themes"][0]["style"].as_object().unwrap();
-    let round_trip = serde_json::to_value(&family.themes[0].style).unwrap();
-    let round_trip = round_trip.as_object().unwrap();
-    let dropped: Vec<_> = raw_style
-        .keys()
-        .filter(|key| round_trip.get(*key).is_none_or(|value| value.is_null()))
-        .collect();
-    assert!(
-        dropped.is_empty(),
-        "keys ignored by the loader: {dropped:?}"
-    );
+    for (index, theme) in family.themes.iter().enumerate() {
+        let raw_style = raw["themes"][index]["style"].as_object().unwrap();
+        let round_trip = serde_json::to_value(&theme.style).unwrap();
+        let round_trip = round_trip.as_object().unwrap();
+        let dropped: Vec<_> = raw_style
+            .keys()
+            .filter(|key| round_trip.get(*key).is_none_or(|value| value.is_null()))
+            .collect();
+        assert!(
+            dropped.is_empty(),
+            "{}: keys ignored by the loader: {dropped:?}",
+            theme.name
+        );
+    }
 
     let refined = refine_theme_family(family);
-    assert_eq!(refined.themes[0].name.as_ref(), "NewVim Arcade");
+    let arcade = &refined.themes[0];
+    assert_eq!(arcade.name.as_ref(), "NewVim Arcade");
+    // The new keys reach the refined colours, not the fallbacks.
+    let well = arcade.colors().newvim_well_background;
+    assert_eq!(well, theme::try_parse_color("#09080bff").unwrap());
+    assert_eq!(refined.themes[1].appearance, theme::Appearance::Light);
 }
