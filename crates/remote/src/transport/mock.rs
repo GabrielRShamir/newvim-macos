@@ -557,6 +557,7 @@ mod tests {
         })
     }
 
+    #[allow(clippy::disallowed_methods)] // Test helper, not an app launch.
     fn spawn(template: &CommandTemplate) -> Result<smol::process::Child> {
         Ok(Command::new(&template.program)
             .args(&template.args)

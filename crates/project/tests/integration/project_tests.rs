@@ -18521,6 +18521,7 @@ async fn test_staging_hunk_preserve_executable_permission(cx: &mut gpui::TestApp
 
     cx.run_until_parked();
 
+    #[allow(clippy::disallowed_methods)] // Test helper, not an app launch.
     let output = smol::process::Command::new("git")
         .current_dir(&work_dir)
         .args(["diff", "--staged"])
@@ -18536,6 +18537,7 @@ async fn test_staging_hunk_preserve_executable_permission(cx: &mut gpui::TestApp
         staged_diff
     );
 
+    #[allow(clippy::disallowed_methods)] // Test helper, not an app launch.
     let output = smol::process::Command::new("git")
         .current_dir(&work_dir)
         .args(["ls-files", "-s"])
@@ -22236,6 +22238,7 @@ fn assert_entry_git_state(
 const GIT_STATUS_CONFLICTED: &str = "UU";
 
 fn git_cmd(work_dir: &Path) -> Command {
+    #[allow(clippy::disallowed_methods)] // Test helper, not an app launch.
     let mut cmd = Command::new("git");
     cmd.current_dir(work_dir)
         .env("GIT_CONFIG_GLOBAL", "")

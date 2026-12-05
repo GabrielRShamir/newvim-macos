@@ -1281,6 +1281,10 @@ impl TerminalBuilder {
                 );
 
                 //Setup the pty...
+                newvim_ledger::record_process_start(match &shell_params {
+                    Some(params) => params.program.clone(),
+                    None => util::shell::get_system_shell(),
+                });
                 let pty = match open_pty(&pty_options, TerminalBounds::default(), window_id) {
                     Ok(pty) => pty,
                     Err(error) => {

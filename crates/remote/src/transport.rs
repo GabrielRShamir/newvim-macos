@@ -739,6 +739,7 @@ mod tests {
                 String::from(HOME_DIR_PROGRAM),
             ];
             args.extend(HOME_DIR_ARGS.map(str::to_owned));
+            #[allow(clippy::disallowed_methods)] // Test helper, not an app launch.
             let output = smol::block_on(
                 smol::process::Command::new("/bin/sh")
                     .args(args)
