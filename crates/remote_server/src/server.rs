@@ -204,6 +204,7 @@ fn script_candidates(program: &str, path: Option<&OsStr>) -> Vec<PathBuf> {
 #[cfg(unix)]
 const DEFAULT_PATH: &str = "/usr/local/bin:/bin:/usr/bin";
 
+#[allow(clippy::disallowed_methods)] // Builds a command for exec(), which replaces this remote process instead of starting one.
 #[cfg(unix)]
 fn exec_command(
     descriptor: &RemoteCommand,

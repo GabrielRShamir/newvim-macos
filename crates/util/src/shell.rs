@@ -1213,6 +1213,7 @@ mod tests {
                         .join(" ")
                 );
                 for script in [inner.clone(), nested] {
+                    #[allow(clippy::disallowed_methods)] // Test helper, not an app launch.
                     let output = smol::block_on(
                         smol::process::Command::new(&shell)
                             .args(shell_options)
@@ -1265,6 +1266,7 @@ mod tests {
                     script,
                     &format!("{} OK", shell_kind.try_quote(program).unwrap())
                 );
+                #[allow(clippy::disallowed_methods)] // Test helper, not an app launch.
                 let output = smol::block_on(
                     smol::process::Command::new(&shell_program)
                         .arg("-f")

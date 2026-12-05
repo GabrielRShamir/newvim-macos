@@ -77,6 +77,7 @@ pub struct SystemRunner;
 impl Runner for SystemRunner {
     #[allow(clippy::disallowed_methods)] // Blocking is the contract: callers use a background task.
     fn run(&self, program: &Path, args: &[&str]) -> io::Result<Output> {
+        newvim_ledger::record_process_start(program);
         let output = std::process::Command::new(program).args(args).output()?;
         Ok(Output {
             success: output.status.success(),

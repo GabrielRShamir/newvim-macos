@@ -1,4 +1,5 @@
 #![cfg(unix)]
+#![allow(clippy::disallowed_methods)] // Test file: these starts are test fixtures, not app launches.
 
 use anyhow::{Context as _, Result};
 use collections::HashMap;
