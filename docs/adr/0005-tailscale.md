@@ -94,8 +94,17 @@ Menu File > Open on Another Device… (`newvim::TailscalePeers`).
    name; the folder defaults to `~`. User and host are restricted to plain name
    characters, because they become `ssh` arguments and a file name.
 3. **Connect.** A second modal shows progress and asks for whatever `ssh` asks for
-   (password, key passphrase). Escape stops the attempt. On success the folder opens in a
-   **new window**; the local window is untouched. On failure the modal shows the error.
+   (password, key passphrase). For peers running Tailscale SSH (`peer.runs_ssh()`),
+   check-mode browser approval is handled in `crates/remote/src/transport/tailscale_check.rs`
+   (hooked from `ssh.rs`): master `stderr` is streamed live while connecting, any
+   `https://login.tailscale.com/<path>` approval URL is surfaced through `set_status` (for
+   terminated lines and, after a short idle delay, unterminated banner lines), and the 17 s
+   connection timeout is replaced with a bounded 10-minute approval cap. Non-Tailscale SSH
+   hosts never trigger check-mode parsing. The modal shows the link with Open in browser
+   (click or Enter) and Copy actions, and clears it once authentication proceeds, an askpass
+   prompt opens, or the attempt fails. Escape stops the attempt and terminates the `ssh`
+   process. On success the folder opens in a **new window**; the local window is
+   untouched. On failure the modal shows the error.
 
 Host keys: for a peer that runs Tailscale SSH, the keys Tailscale reports are written to
 `<data dir>/tailscale_known_hosts/<host>` and `ssh` is run with
@@ -117,9 +126,11 @@ reporting, extension hosting, agents, context servers, notebook kernels, the rem
 debugger. Its HTTP client refuses every request. macOS arm64 release binary: 76.1 MB
 (not size-tuned; it is a separate program and does not count against the editor).
 
-Not verified: an actual remote session. No peer on the development tailnet runs
-Tailscale SSH and the machine has no key-based SSH target, so everything after the
-address prompt is checked by compilation and unit tests only.
+Not verified: an actual remote session against a live tailnet peer (including live
+check-mode Tailscale SSH). No peer on the development tailnet runs Tailscale SSH and the
+machine has no key-based SSH target, so check-mode stderr streaming, timeout suspension,
+cancellation, and failure handling are verified with controlled subprocess tests on macOS,
+while live-tailnet and Windows/Linux native execution remain unverified here.
 
 ## Out of scope
 
@@ -133,8 +144,12 @@ address prompt is checked by compilation and unit tests only.
 - Distribution of the helper: separate download, or bundled in a "with Tailscale" build?
 - Distribution of `newvim-remote-server`: one per host target has to ship with the app
   (or be downloadable) before this works without a local build.
-- Check-mode Tailscale SSH (a browser approval per connection) needs a patch to the
-  vendored `ssh.rs` connect flow: stream stderr so the URL is shown, and pause the 17 s
-  timeout. Not done; such a connection fails with a timeout today.
+- Check-mode Tailscale SSH (a browser approval per connection): implemented in
+  `crates/remote/src/transport/tailscale_check.rs` (with a minimal hook in `ssh.rs`) and
+  `crates/newvim_tailnet/src/connect.rs` (live stderr streaming, URL display/open/copy,
+  and a bounded 10-minute approval cap gated on `peer.runs_ssh()` and
+  `https://login.tailscale.com/`); custom control-server hosts (e.g. Headscale) are not
+  accepted yet, and a live check-mode tailnet peer plus Windows/Linux runs remain
+  unverified.
 - The tsnet helper is not wired into the module yet: `find_cli(None)` only looks for the
   installed Tailscale.

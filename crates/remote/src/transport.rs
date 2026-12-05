@@ -18,6 +18,7 @@ pub mod docker;
 #[cfg(any(test, feature = "test-support"))]
 pub mod mock;
 pub mod ssh;
+pub(crate) mod tailscale_check;
 pub mod wsl;
 
 /// Parses the output of `uname -sm` to determine the remote platform.
