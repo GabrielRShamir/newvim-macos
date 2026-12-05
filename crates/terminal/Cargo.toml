@@ -21,7 +21,6 @@ doctest = false
 
 [dependencies]
 async-channel.workspace = true
-alacritty_terminal.workspace = true
 anyhow.workspace = true
 collections.workspace = true
 futures.workspace = true
@@ -37,20 +36,23 @@ serde.workspace = true
 settings.workspace = true
 sysinfo.workspace = true
 task.workspace = true
+termwiz.workspace = true
 theme.workspace = true
 theme_settings.workspace = true
 thiserror.workspace = true
 url.workspace = true
 util.workspace = true
 urlencoding.workspace = true
-vte.workspace = true
 parking_lot.workspace = true
 percent-encoding.workspace = true
+portable-pty.workspace = true
+wezterm-term.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 rand.workspace = true
 settings = { workspace = true, features = ["test-support"] }
