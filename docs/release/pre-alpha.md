@@ -25,6 +25,10 @@ The app lands at `target/release/bundle/NewVim.app`. Open it with `open target/r
 
 - **Gatekeeper.** The app is ad-hoc signed. A copy built on this Mac opens normally. A copy downloaded or AirDropped to another Mac is quarantined: right-click > Open, or run `xattr -dr com.apple.quarantine NewVim.app`.
 - **No `newvim` CLI on PATH** or URL scheme. Finder lists NewVim as an alternate app for text, source, Markdown and image files.
-- **Existing settings win.** If `~/.config/newvim/settings.json` already exists from a dev build, it still says `"dark": "One Dark"`. Change that line, or pick NewVim Arcade in the theme selector, to see Arcade.
+- **Existing settings win (by design, decision D045).** NewVim never rewrites a saved theme, because an old dev-build file and a deliberate One Dark choice look the same. If `~/.config/newvim/settings.json` came from a dev build, it still says `"dark": "One Dark"`. To switch to Arcade, pick one:
+  - Edit that line to `"dark": "NewVim Arcade"` and save. It applies at once.
+  - Or open the theme selector (cmd-k cmd-t) and pick NewVim Arcade.
+  - Or delete the whole `"theme": { ... }` block to go back to the defaults. The rest of the file is kept.
+  - With `"mode": "system"`, Arcade only shows while macOS is in dark mode. In light mode you see the `"light"` theme (One Light).
 - **No light Arcade theme.** Light mode uses One Light (design open question 3).
 - Release builds use fat LTO with `codegen-units = 1` and take a long time (see `docs/measurements.md`). Use `--skip-build` to re-bundle.
