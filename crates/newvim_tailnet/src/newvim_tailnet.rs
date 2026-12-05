@@ -78,6 +78,16 @@ fn bundled_helper() -> Option<PathBuf> {
     Some(std::env::current_exe().ok()?.parent()?.join(name))
 }
 
+/// `NEWVIM_TAILSCALE_HELPER=<path>` uses that helper even when Tailscale is installed,
+/// so the helper path can be tried on a machine that has both.
+fn forced_helper() -> Option<newvim_tailscale::Cli> {
+    let path = PathBuf::from(std::env::var_os("NEWVIM_TAILSCALE_HELPER")?);
+    Some(newvim_tailscale::Cli {
+        path,
+        kind: CliKind::Helper,
+    })
+}
+
 impl PeersModal {
     fn new(
         workspace: WeakEntity<Workspace>,
@@ -88,7 +98,9 @@ impl PeersModal {
         cx.spawn(async move |this, cx| {
             let (helper, status) = cx
                 .background_spawn(async {
-                    let Some(cli) = newvim_tailscale::find_cli(bundled_helper().as_deref()) else {
+                    let Some(cli) = forced_helper()
+                        .or_else(|| newvim_tailscale::find_cli(bundled_helper().as_deref()))
+                    else {
                         return (None, Err(Error::NotInstalled));
                     };
                     let status = newvim_tailscale::status(&cli.path, &SystemRunner);
