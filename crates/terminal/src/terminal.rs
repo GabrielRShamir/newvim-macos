@@ -46,8 +46,11 @@ use std::{
     time::{Duration, Instant},
 };
 use thiserror::Error;
-use vte::ansi::{Attr, Handler, Processor, StdSyncHandler};
-pub use vte::ansi::{Color, NamedColor, Rgb};
+use termwiz::escape::{
+    Action, CSI, ControlCode,
+    csi::{Cursor as CsiCursor, Sgr},
+    parser::Parser,
+};
 
 use gpui::{
     App, AppContext as _, BackgroundExecutor, Bounds, ClipboardItem, Context, EventEmitter, Hsla,
@@ -187,22 +190,108 @@ pub struct ParsedAnsiText {
     pub background_spans: AnsiSpans,
 }
 
+/// A terminal colour: one of the theme's named colours, an exact colour, or
+/// an index into the 256-colour palette.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Color {
+    Named(NamedColor),
+    Spec(Rgb),
+    Indexed(u8),
+}
+
+#[derive(Debug, Copy, Clone, Eq, PartialEq, PartialOrd, Ord)]
+pub enum NamedColor {
+    Black = 0,
+    Red,
+    Green,
+    Yellow,
+    Blue,
+    Magenta,
+    Cyan,
+    White,
+    BrightBlack,
+    BrightRed,
+    BrightGreen,
+    BrightYellow,
+    BrightBlue,
+    BrightMagenta,
+    BrightCyan,
+    BrightWhite,
+    Foreground = 256,
+    Background,
+    Cursor,
+    DimBlack,
+    DimRed,
+    DimGreen,
+    DimYellow,
+    DimBlue,
+    DimMagenta,
+    DimCyan,
+    DimWhite,
+    BrightForeground,
+    DimForeground,
+}
+
+#[derive(Debug, Eq, PartialEq, Copy, Clone, Default)]
+pub struct Rgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+/// The text an action prints: its characters, and line feeds and tabs.
+fn push_ansi_text(text: &mut String, action: &Action) {
+    match action {
+        Action::Print(c) => text.push(*c),
+        Action::PrintString(string) => text.push_str(string),
+        Action::Control(
+            ControlCode::LineFeed | ControlCode::VerticalTab | ControlCode::FormFeed,
+        ) => text.push('\n'),
+        Action::Control(ControlCode::HorizontalTab) => text.push('\t'),
+        Action::CSI(CSI::Cursor(CsiCursor::ForwardTabulation(count))) => {
+            text.extend(std::iter::repeat_n('\t', *count as usize));
+        }
+        _ => {}
+    }
+}
+
 pub fn parse_ansi_text(input: &[u8]) -> ParsedAnsiText {
-    let mut handler = StyledAnsiTextHandler::default();
-    let mut processor = Processor::<StdSyncHandler>::default();
-    processor.advance(&mut handler, input);
-    handler.finish()
+    let mut parsed = StyledAnsiText::default();
+    Parser::new().parse(input, |action| match action {
+        Action::CSI(CSI::Sgr(Sgr::Foreground(color))) => parsed.break_foreground_span(Some(
+            wezterm::engine_color(color.into(), NamedColor::Foreground),
+        )),
+        Action::CSI(CSI::Sgr(Sgr::Background(color))) => parsed.break_background_span(Some(
+            wezterm::engine_color(color.into(), NamedColor::Background),
+        )),
+        Action::CSI(CSI::Sgr(Sgr::Reset)) => {
+            parsed.break_foreground_span(None);
+            parsed.break_background_span(None);
+        }
+        action => push_ansi_text(&mut parsed.text, &action),
+    });
+    parsed.finish()
 }
 
 pub fn strip_ansi_text(input: &[u8]) -> String {
-    let mut handler = PlainAnsiTextHandler::default();
-    let mut processor = Processor::<StdSyncHandler>::default();
-    processor.advance(&mut handler, input);
-    handler.text
+    let mut text = String::new();
+    let mut line_start = 0;
+    Parser::new().parse(input, |action| {
+        // A carriage return starts the line over, as a progress bar does.
+        if matches!(action, Action::Control(ControlCode::CarriageReturn)) {
+            text.truncate(line_start);
+            return;
+        }
+        push_ansi_text(&mut text, &action);
+        if text.ends_with('\n') {
+            line_start = text.len();
+        }
+    });
+    text
 }
 
 #[derive(Default)]
-struct StyledAnsiTextHandler {
+struct StyledAnsiText {
     text: String,
     foreground_spans: AnsiSpans,
     background_spans: AnsiSpans,
@@ -212,7 +301,7 @@ struct StyledAnsiTextHandler {
     current_background_color: Option<Color>,
 }
 
-impl StyledAnsiTextHandler {
+impl StyledAnsiText {
     fn finish(mut self) -> ParsedAnsiText {
         if self.current_foreground_range_start < self.text.len() {
             self.foreground_spans.push((
@@ -251,61 +340,6 @@ impl StyledAnsiTextHandler {
         ));
         self.current_background_color = color;
         self.current_background_range_start = self.text.len();
-    }
-}
-
-impl Handler for StyledAnsiTextHandler {
-    fn input(&mut self, c: char) {
-        self.text.push(c);
-    }
-
-    fn linefeed(&mut self) {
-        self.text.push('\n');
-    }
-
-    fn put_tab(&mut self, count: u16) {
-        self.text.extend(std::iter::repeat_n('\t', count as usize));
-    }
-
-    fn terminal_attribute(&mut self, attr: Attr) {
-        match attr {
-            Attr::Foreground(color) => {
-                self.break_foreground_span(Some(color));
-            }
-            Attr::Background(color) => {
-                self.break_background_span(Some(color));
-            }
-            Attr::Reset => {
-                self.break_foreground_span(None);
-                self.break_background_span(None);
-            }
-            _ => {}
-        }
-    }
-}
-
-#[derive(Default)]
-struct PlainAnsiTextHandler {
-    text: String,
-    line_start: usize,
-}
-
-impl Handler for PlainAnsiTextHandler {
-    fn input(&mut self, c: char) {
-        self.text.push(c);
-    }
-
-    fn linefeed(&mut self) {
-        self.text.push('\n');
-        self.line_start = self.text.len();
-    }
-
-    fn carriage_return(&mut self) {
-        self.text.truncate(self.line_start);
-    }
-
-    fn put_tab(&mut self, count: u16) {
-        self.text.extend(std::iter::repeat_n('\t', count as usize));
     }
 }
 

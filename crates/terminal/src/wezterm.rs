@@ -423,7 +423,7 @@ fn engine_cell(text: &str, attrs: &CellAttributes) -> EngineCell {
     }
 }
 
-fn engine_color(color: ColorAttribute, default: NamedColor) -> Color {
+pub(super) fn engine_color(color: ColorAttribute, default: NamedColor) -> Color {
     match color {
         ColorAttribute::Default => Color::Named(default),
         ColorAttribute::PaletteIndex(index) => match ANSI_COLORS.get(index as usize) {
