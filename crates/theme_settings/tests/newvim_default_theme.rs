@@ -42,7 +42,10 @@ fn initial_user_settings_resolve_newvim_arcade_dark_theme(cx: &mut App) {
         user_theme.name(Appearance::Dark).0.as_ref(),
         "NewVim Arcade"
     );
-    assert_eq!(user_theme.name(Appearance::Light).0.as_ref(), "NewVim Arcade Light");
+    assert_eq!(
+        user_theme.name(Appearance::Light).0.as_ref(),
+        "NewVim Arcade Light"
+    );
 
     let theme_settings = store.get::<ThemeSettings>(None);
     assert_eq!(
