@@ -5,8 +5,9 @@ use gpui::{
     ElementId, Entity, FocusHandle, Font, FontFeatures, FontStyle, FontWeight, GlobalElementId,
     HighlightStyle, Hitbox, Hsla, InputHandler, InteractiveElement, Interactivity, IntoElement,
     LayoutId, Length, ModifiersChangedEvent, MouseButton, MouseMoveEvent, Pixels,
-    Point as GpuiPoint, StatefulInteractiveElement, StrikethroughStyle, Styled, TextRun, TextStyle,
-    UTF16Selection, UnderlineStyle, WhiteSpace, Window, div, fill, point, px, relative, size,
+    Point as GpuiPoint, RenderImage, StatefulInteractiveElement, StrikethroughStyle, Styled,
+    TextRun, TextStyle, UTF16Selection, UnderlineStyle, WhiteSpace, Window, div, fill, point, px,
+    relative, size,
 };
 use itertools::Itertools;
 use language::CursorShape as EditorCursorShape;
@@ -14,7 +15,7 @@ use settings::Settings;
 use std::time::Instant;
 use terminal::{
     Cell, Color, Content, CursorShape, IndexedCell, Modes, MouseInputMode, NamedColor, Point,
-    Range, Terminal, TerminalBounds,
+    Range, Terminal, TerminalBounds, TerminalImage,
     is_app_chosen_exact_color as terminal_is_app_chosen_exact_color, is_default_background_color,
     terminal_settings::TerminalSettings,
 };
@@ -25,7 +26,7 @@ use ui::{ParentElement, Tooltip};
 use util::ResultExt;
 
 use std::mem;
-use std::{fmt::Debug, rc::Rc};
+use std::{fmt::Debug, rc::Rc, sync::Arc};
 
 use crate::{BlockContext, BlockProperties, ContentMode, TerminalMode, TerminalView};
 
@@ -35,6 +36,7 @@ pub struct LayoutState {
     batched_text_runs: Vec<BatchedTextRun>,
     block_element_rects: Vec<BlockElementLayoutRect>,
     rects: Vec<LayoutRect>,
+    images: Vec<ImageLayout>,
     relative_highlighted_ranges: Vec<(Range, Hsla)>,
     cursor: Option<CursorLayout>,
     ime_cursor_bounds: Option<Bounds<Pixels>>,
@@ -45,6 +47,101 @@ pub struct LayoutState {
     block_below_cursor_element: Option<AnyElement>,
     base_text_style: TextStyle,
     content_mode: ContentMode,
+}
+
+/// The images already converted for painting, by [`TerminalImage::id`].
+pub(crate) type ImageCache = HashMap<u64, Arc<RenderImage>>;
+
+/// An inline image, positioned relative to the terminal's origin.
+struct ImageLayout {
+    /// The cells the image shows in.
+    bounds: Bounds<Pixels>,
+    /// Where the whole image sits; `bounds` crops it.
+    image_bounds: Bounds<Pixels>,
+    image: Arc<RenderImage>,
+    below_text: bool,
+}
+
+impl ImageLayout {
+    fn paint(&self, origin: GpuiPoint<Pixels>, window: &mut Window) {
+        window
+            .paint_image(
+                self.bounds + origin,
+                self.image_bounds + origin,
+                Default::default(),
+                self.image.clone(),
+                0,
+                false,
+            )
+            .log_err();
+    }
+}
+
+/// Positions the terminal's images, converting each image's pixels once.
+/// Returns what `cache` held for images that are no longer on screen.
+fn layout_images(
+    images: &[TerminalImage],
+    display_offset: usize,
+    dimensions: &TerminalBounds,
+    cache: &mut ImageCache,
+) -> (Vec<ImageLayout>, Vec<Arc<RenderImage>>) {
+    let mut previous = mem::take(cache);
+    let layouts = images
+        .iter()
+        .filter_map(|image| {
+            let render_image = match cache.get(&image.id) {
+                Some(render_image) => render_image.clone(),
+                None => {
+                    let render_image =
+                        previous.remove(&image.id).or_else(|| render_image(image))?;
+                    cache.insert(image.id, render_image.clone());
+                    render_image
+                }
+            };
+
+            let [left, top, right, bottom] = image.source;
+            if right <= left || bottom <= top {
+                return None;
+            }
+            let bounds = Bounds::new(
+                point(
+                    dimensions.cell_width * image.point.column as f32,
+                    dimensions.line_height * (image.point.line + display_offset as i32) as f32,
+                ),
+                size(
+                    dimensions.cell_width * image.columns,
+                    dimensions.line_height * image.lines,
+                ),
+            );
+            let image_size = size(
+                bounds.size.width / (right - left),
+                bounds.size.height / (bottom - top),
+            );
+            let image_origin = point(
+                bounds.origin.x - image_size.width * left,
+                bounds.origin.y - image_size.height * top,
+            );
+            Some(ImageLayout {
+                bounds,
+                image_bounds: Bounds::new(image_origin, image_size),
+                image: render_image,
+                below_text: image.z_index < 0,
+            })
+        })
+        .collect();
+    (layouts, previous.into_values().collect())
+}
+
+fn render_image(image: &TerminalImage) -> Option<Arc<RenderImage>> {
+    let (width, height, mut pixels) = image.rgba()?;
+    // GPUI wants BGRA.
+    for pixel in pixels.chunks_exact_mut(4) {
+        pixel.swap(0, 2);
+    }
+    let frame = image::Frame::new(image::RgbaImage::from_raw(width, height, pixels)?);
+    Some(Arc::new(RenderImage::new(smallvec::SmallVec::from_elem(
+        frame, 1,
+    ))))
 }
 
 /// Helper struct for converting terminal cursor points to displayed cursor points.
@@ -1380,6 +1477,17 @@ impl Element for TerminalElement {
                     element
                 });
 
+                let (images, stale_images) = {
+                    let content = self.terminal.read(cx).last_content();
+                    let (images, display_offset) = (content.images.clone(), content.display_offset);
+                    self.terminal_view.update(cx, |view, _| {
+                        layout_images(&images, display_offset, &dimensions, &mut view.image_cache)
+                    })
+                };
+                for image in stale_images {
+                    window.drop_image(image).log_err();
+                }
+
                 let Content {
                     cells,
                     display_offset,
@@ -1573,6 +1681,7 @@ impl Element for TerminalElement {
                     background_color,
                     dimensions,
                     rects,
+                    images,
                     relative_highlighted_ranges,
                     display_offset,
                     hyperlink_tooltip,
@@ -1666,6 +1775,11 @@ impl Element for TerminalElement {
                     for rect in &layout.rects {
                         rect.paint(origin, &layout.dimensions, window);
                     }
+                    // shortcut: every negative z-index draws above cell backgrounds;
+                    // Kitty puts the lowest ones under them. Upgrade if a program needs it.
+                    for image in layout.images.iter().filter(|image| image.below_text) {
+                        image.paint(origin, window);
+                    }
 
                     for (relative_highlighted_range, color) in &layout.relative_highlighted_ranges {
                         if let Some((start_y, highlighted_range_lines)) =
@@ -1695,6 +1809,9 @@ impl Element for TerminalElement {
                     }
                     for block_element_rect in &layout.block_element_rects {
                         block_element_rect.paint(origin, &layout.dimensions, window);
+                    }
+                    for image in layout.images.iter().filter(|image| !image.below_text) {
+                        image.paint(origin, window);
                     }
                     let text_paint_time = text_paint_start.elapsed();
 
@@ -2993,6 +3110,70 @@ mod tests {
             0,
             "Should have no cells when all are skipped"
         );
+    }
+
+    #[gpui::test]
+    async fn test_kitty_image_reaches_layout_and_cache(cx: &mut TestAppContext) {
+        // 20x10 pixels.
+        const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAABQAAAAKCAYAAAC0VX7mAAAAF0lEQVR42mP4z8Dwn5qYYdTAUQOHo4EAf0SOgC3jbuQAAAAASUVORK5CYII=";
+
+        let (project, _, window) = crate::tests::init_test_with_window(cx).await;
+        let (_, terminal, terminal_view) =
+            crate::tests::add_display_only_terminal(&project, window, true, true, cx);
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        let dimensions = TerminalBounds::new(
+            px(20.),
+            px(10.),
+            Bounds::new(point(px(0.), px(0.)), size(px(400.), px(200.))),
+        );
+        // Scaled to 4x2 cells; `x` then overwrites the first cell of its second row.
+        terminal.update(&mut cx, |terminal, cx| {
+            terminal.write_output(
+                format!("ab\x1b_Ga=T,f=100,c=4,r=2;{PNG}\x1b\\\x1b[2;3Hx").as_bytes(),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        let content = terminal.read_with(&cx, |terminal, _| terminal.last_content().clone());
+        assert_eq!(content.images.len(), 2);
+        // Drawing the window ran the element's prepaint, which converted the image.
+        assert_eq!(
+            terminal_view.read_with(&cx, |view, _| view.image_cache.len()),
+            1
+        );
+
+        let mut cache = ImageCache::default();
+        let (layouts, stale) = layout_images(&content.images, 0, &dimensions, &mut cache);
+        assert!(stale.is_empty());
+        assert_eq!(cache.len(), 1);
+        let [top, bottom] = layouts.as_slice() else {
+            panic!("expected two image rectangles");
+        };
+        // Cells are 10 wide and 20 tall; the image starts at column 2.
+        let whole = Bounds::new(point(px(20.), px(0.)), size(px(40.), px(40.)));
+        assert_eq!(
+            top.bounds,
+            Bounds::new(whole.origin, size(px(40.), px(20.)))
+        );
+        assert_eq!(
+            bottom.bounds,
+            Bounds::new(point(px(30.), px(20.)), size(px(30.), px(20.)))
+        );
+        assert_eq!((top.image_bounds, bottom.image_bounds), (whole, whole));
+        assert!(Arc::ptr_eq(&top.image, &bottom.image));
+        assert!(!top.below_text);
+        assert_eq!(top.image.size(0), size(20.into(), 10.into()));
+        // Red, as BGRA.
+        assert_eq!(top.image.as_bytes(0).unwrap()[..4], [0, 0, 255, 255]);
+
+        // The converted image is reused while it is on screen and handed back
+        // for dropping once it is gone.
+        let converted = top.image.clone();
+        let (layouts, stale) = layout_images(&content.images, 0, &dimensions, &mut cache);
+        assert!(stale.is_empty() && Arc::ptr_eq(&layouts[0].image, &converted));
+        let (layouts, stale) = layout_images(&[], 0, &dimensions, &mut cache);
+        assert!(layouts.is_empty() && cache.is_empty());
+        assert!(matches!(stale.as_slice(), [image] if Arc::ptr_eq(image, &converted)));
     }
 
     #[gpui::test]

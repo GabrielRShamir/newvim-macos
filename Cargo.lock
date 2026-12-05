@@ -10190,6 +10190,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "async-channel",
+ "base64 0.22.1",
  "collections",
  "futures 0.3.34",
  "futures-lite",
@@ -10243,6 +10244,7 @@ dependencies = [
  "editor",
  "futures 0.3.34",
  "gpui",
+ "image",
  "itertools 0.14.0",
  "language",
  "log",
@@ -10261,6 +10263,7 @@ dependencies = [
  "settings",
  "shellexpand",
  "shlex",
+ "smallvec",
  "task",
  "terminal",
  "theme",

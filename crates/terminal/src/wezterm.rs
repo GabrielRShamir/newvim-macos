@@ -27,12 +27,14 @@ use termwiz::{
     color::ColorAttribute,
     escape::{
         Action, CSI, Esc, EscCode,
+        apc::{KittyImage, KittyImageData, KittyImageVerbosity},
         csi::{
             Cursor as CsiCursor, DecPrivateMode, DecPrivateModeCode, Mode, TerminalMode,
             TerminalModeCode,
         },
         parser::Parser,
     },
+    image::{ImageData, ImageDataType},
     surface::{CursorShape as WezCursorShape, CursorVisibility},
 };
 use util::paths::PathStyle;
@@ -142,6 +144,57 @@ impl TerminalConfiguration for WezConfig {
     /// Answers OSC 4/10/11/12 colour queries until a program overrides a colour.
     fn color_palette(&self) -> ColorPalette {
         self.palette.lock().clone()
+    }
+
+    /// Also makes the engine answer the Kitty graphics capability query.
+    fn enable_kitty_graphics(&self) -> bool {
+        true
+    }
+}
+
+/// One rectangle of an inline image as the screen shows it. An image that text
+/// has partly overwritten arrives as several of these.
+#[derive(Clone, Debug)]
+pub struct TerminalImage {
+    /// Identifies the pixels, so painters can cache what they build from them.
+    pub id: u64,
+    /// The top-left cell, in the coordinates of [`IndexedCell::point`].
+    pub point: Point,
+    /// Extent in cells; fractional when the image ends inside a cell.
+    pub columns: f32,
+    pub lines: f32,
+    /// The part of the image this rectangle shows, as fractions of the image's
+    /// size: left, top, right, bottom.
+    pub source: [f32; 4],
+    /// Negative values draw under the text.
+    pub z_index: i32,
+    data: Arc<ImageData>,
+}
+
+impl TerminalImage {
+    /// The image's width, height and RGBA pixels.
+    // shortcut: animations show their first frame, and images the engine keeps
+    // encoded (iTerm protocol) are skipped; upgrade when those are wanted.
+    pub fn rgba(&self) -> Option<(u32, u32, Vec<u8>)> {
+        match &*self.data.data() {
+            ImageDataType::Rgba8 {
+                data,
+                width,
+                height,
+                ..
+            } => Some((*width, *height, data.clone())),
+            ImageDataType::AnimRgba8 {
+                frames,
+                width,
+                height,
+                ..
+            } => Some((*width, *height, frames.first()?.clone())),
+            _ => None,
+        }
+    }
+
+    pub fn pixel_size(&self) -> Option<(u32, u32)> {
+        self.data.data().dimensions().ok()
     }
 }
 
@@ -265,7 +318,8 @@ impl EngineTerm {
 
     /// Runs output through the emulator, keeping a scrolled viewport on the same
     /// text.
-    fn perform(&mut self, actions: Vec<Action>) {
+    fn perform(&mut self, mut actions: Vec<Action>) {
+        actions.retain(|action| self.allow_image_source(action));
         for action in &actions {
             self.track_modes(action);
         }
@@ -280,6 +334,41 @@ impl EngineTerm {
         if blinking != cursor_blinking(self) {
             self.events.send(TerminalBackendEvent::CursorBlinkingChange);
         }
+    }
+
+    /// Kitty graphics can name a file or shared memory object for the terminal
+    /// to read and then delete. Terminal output is untrusted (`cat`, remote
+    /// hosts), so only pixels sent in the escape itself are accepted; tools such
+    /// as `kitten icat` fall back to that when the other modes are refused.
+    fn allow_image_source(&self, action: &Action) -> bool {
+        let Action::KittyImage(image) = action else {
+            return true;
+        };
+        let (KittyImage::TransmitData { transmit, .. }
+        | KittyImage::TransmitDataAndDisplay { transmit, .. }
+        | KittyImage::TransmitFrame { transmit, .. }
+        | KittyImage::Query { transmit }) = &**image
+        else {
+            return true;
+        };
+        if matches!(
+            transmit.data,
+            KittyImageData::Direct(_) | KittyImageData::DirectBin(_)
+        ) {
+            return true;
+        }
+        if image.verbosity() != KittyImageVerbosity::Quiet
+            && let Some(id) = transmit.image_id
+            && let Some(writer) = self.pty_writer.lock().as_mut()
+        {
+            write!(
+                writer,
+                "\x1b_Gi={id};EPERM:only direct transmission is supported\x1b\\"
+            )
+            .and_then(|()| writer.flush())
+            .ok();
+        }
+        false
     }
 
     /// Tracks the modes `wezterm-term` keeps private (LNM) or ignores (`?1007`).
@@ -877,6 +966,91 @@ fn visible_cells(term: &EngineTerm) -> Vec<IndexedCell> {
         }
     });
     cells
+}
+
+/// The images on the visible lines, merged from the engine's per-cell slices
+/// into rectangles and ordered for painting.
+fn visible_images(term: &EngineTerm) -> Vec<TerminalImage> {
+    let size = term.term.get_size();
+    let cell_width = (size.pixel_width / size.cols.max(1)).max(1) as f32;
+    let cell_height = (size.pixel_height / size.rows.max(1)).max(1) as f32;
+    let top = -(display_offset(term) as i32);
+
+    // One run per image per row first, since the engine clears single cells.
+    let mut runs: Vec<TerminalImage> = Vec::new();
+    term.with_lines(top..=top + term.bottommost_line(), |rows| {
+        for (line, row) in (top..).zip(rows) {
+            let row_start = runs.len();
+            for cell in row.visible_cells() {
+                let column = cell.cell_index();
+                for image in cell.attrs().images().into_iter().flatten() {
+                    let (left, top) = (*image.top_left().x, *image.top_left().y);
+                    let (right, bottom) = (*image.bottom_right().x, *image.bottom_right().y);
+                    let (_, _, padding_right, padding_bottom) = image.padding();
+                    let columns = (1. - padding_right as f32 / cell_width).max(0.);
+                    let lines = (1. - padding_bottom as f32 / cell_height).max(0.);
+                    let data = image.image_data();
+                    let run = runs[row_start..].iter_mut().find(|run| {
+                        Arc::ptr_eq(&run.data, data)
+                            && run.z_index == image.z_index()
+                            && run.point.column as f32 + run.columns == column as f32
+                            && run.source[2] == left
+                            && run.source[1] == top
+                            && run.source[3] == bottom
+                    });
+                    match run {
+                        Some(run) => {
+                            run.columns += columns;
+                            run.source[2] = right;
+                        }
+                        None => runs.push(TerminalImage {
+                            id: image_id(data),
+                            point: Point::new(line, column),
+                            columns,
+                            lines,
+                            source: [left, top, right, bottom],
+                            z_index: image.z_index(),
+                            data: data.clone(),
+                        }),
+                    }
+                }
+            }
+        }
+    });
+
+    let mut images: Vec<TerminalImage> = Vec::new();
+    for run in runs {
+        let above = images.iter_mut().find(|above| {
+            Arc::ptr_eq(&above.data, &run.data)
+                && above.z_index == run.z_index
+                && above.point.column == run.point.column
+                && above.columns == run.columns
+                && above.point.line as f32 + above.lines == run.point.line as f32
+                && above.source[0] == run.source[0]
+                && above.source[2] == run.source[2]
+                && above.source[3] == run.source[1]
+        });
+        match above {
+            Some(above) => {
+                above.lines += run.lines;
+                above.source[3] = run.source[3];
+            }
+            None => images.push(run),
+        }
+    }
+    images.sort_by_key(|image| image.z_index);
+    images
+}
+
+fn image_id(data: &ImageData) -> u64 {
+    // Programs can edit decoded pixels in place, which only this hash follows.
+    let hash = match &*data.data() {
+        ImageDataType::Rgba8 { hash, .. } => *hash,
+        _ => data.hash(),
+    };
+    let mut id = [0; 8];
+    id.copy_from_slice(&hash[..8]);
+    u64::from_ne_bytes(id)
 }
 
 /// Feeds output that doesn't come through the PTY reader into a terminal,
@@ -1524,6 +1698,7 @@ pub(super) fn make_content(term: &EngineTerm, last_content: &Content) -> Content
 
     Content {
         cells,
+        images: visible_images(term),
         mode: term.modes(),
         total_lines: total_lines(term),
         display_offset,
@@ -1856,6 +2031,106 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         panic!("no reply to the device attributes query");
+    }
+
+    /// A 20x10 pixel PNG; the test terminal's cells are 10x10 pixels.
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAABQAAAAKCAYAAAC0VX7mAAAAF0lEQVR42mP4z8Dwn5qYYdTAUQOHo4EAf0SOgC3jbuQAAAAASUVORK5CYII=";
+
+    #[test]
+    fn kitty_image_reaches_content() {
+        let term = test_term(20, 5);
+        feed(&term, &format!("ab\x1b_Ga=T,f=100;{PNG}\x1b\\"));
+        let content = make_content(&term.lock(), &Content::default());
+
+        let [image] = content.images.as_slice() else {
+            panic!("expected one image, got {:?}", content.images);
+        };
+        assert_eq!(image.point, Point::new(0, 2));
+        assert_eq!((image.columns, image.lines), (2., 1.));
+        assert_eq!(image.source, [0., 0., 1., 1.]);
+        assert_eq!(image.z_index, 0);
+        assert_eq!(image.pixel_size(), Some((20, 10)));
+        let (width, height, pixels) = image.rgba().unwrap();
+        assert_eq!((width, height, pixels.len()), (20, 10, 20 * 10 * 4));
+        assert_eq!(pixels[..4], [255, 0, 0, 255]);
+
+        // The same pixels keep their id, so painters can cache by it.
+        let again = make_content(&term.lock(), &Content::default());
+        assert_eq!(again.images[0].id, image.id);
+    }
+
+    #[test]
+    fn kitty_images_scroll_split_and_clear_with_the_screen() {
+        let term = test_term(20, 5);
+        // Scaled to 4x3 cells, then text overwrites one cell of the middle row.
+        feed(&term, &format!("\x1b_Ga=T,f=100,c=4,r=3,C=1;{PNG}\x1b\\"));
+        feed(&term, "\x1b[2;2Hx");
+        let images = make_content(&term.lock(), &Content::default()).images;
+        let rects = images
+            .iter()
+            .map(|image| (image.point, image.columns, image.lines))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            rects,
+            [
+                (Point::new(0, 0), 4., 1.),
+                (Point::new(1, 0), 1., 1.),
+                (Point::new(1, 2), 2., 1.),
+                (Point::new(2, 0), 4., 1.),
+            ]
+        );
+        assert_eq!(images[2].source, [0.5, 1. / 3., 1., 2. / 3.]);
+
+        // Scrolling moves the image with its lines, and out of the viewport.
+        feed(&term, "\x1b[5;1H\n\n");
+        let images = make_content(&term.lock(), &Content::default()).images;
+        assert_eq!(images.len(), 1);
+        assert_eq!(images[0].point, Point::new(0, 0));
+        scroll_display(&mut term.lock(), Scroll::Delta(2));
+        let images = make_content(&term.lock(), &Content::default()).images;
+        assert_eq!(images.len(), 4);
+        assert_eq!(images[0].point, Point::new(-2, 0));
+
+        scroll_display(&mut term.lock(), Scroll::Delta(-2));
+        feed(&term, "\x1b[2J\x1b[3J");
+        assert!(
+            make_content(&term.lock(), &Content::default())
+                .images
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn kitty_graphics_query_is_answered_and_files_are_refused() {
+        let term = test_term(20, 5);
+        let reply = replies(&term, "\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\");
+        assert!(reply.starts_with("\x1b_Gi=31;OK\x1b\\"), "{reply:?}");
+
+        // Reading (and deleting) a file named by terminal output is refused.
+        use base64::Engine as _;
+        let path = std::env::temp_dir().join("newvim-kitty-graphics-test.png");
+        std::fs::write(
+            &path,
+            base64::engine::general_purpose::STANDARD
+                .decode(PNG)
+                .unwrap(),
+        )
+        .unwrap();
+        let name = base64::engine::general_purpose::STANDARD.encode(path.to_str().unwrap());
+        for medium in ["t", "f", "s"] {
+            let reply = replies(
+                &term,
+                &format!("\x1b_Gi=7,a=T,f=100,t={medium};{name}\x1b\\"),
+            );
+            assert!(reply.starts_with("\x1b_Gi=7;EPERM"), "{reply:?}");
+        }
+        assert!(path.exists());
+        std::fs::remove_file(&path).unwrap();
+        assert!(
+            make_content(&term.lock(), &Content::default())
+                .images
+                .is_empty()
+        );
     }
 
     #[test]

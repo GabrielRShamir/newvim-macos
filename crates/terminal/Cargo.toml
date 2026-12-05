@@ -52,6 +52,7 @@ wezterm-term.workspace = true
 windows.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 gpui = { workspace = true, features = ["test-support"] }
 rand.workspace = true
 settings = { workspace = true, features = ["test-support"] }

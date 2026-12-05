@@ -3,6 +3,7 @@ mod mappings;
 mod pty_info;
 pub mod terminal_settings;
 mod wezterm;
+pub use wezterm::TerminalImage;
 
 use anyhow::{Result, bail};
 use futures_lite::future::yield_now;
@@ -45,12 +46,12 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use thiserror::Error;
 use termwiz::escape::{
     Action, CSI, ControlCode,
     csi::{Cursor as CsiCursor, Sgr},
     parser::Parser,
 };
+use thiserror::Error;
 
 use gpui::{
     App, AppContext as _, BackgroundExecutor, Bounds, ClipboardItem, Context, EventEmitter, Hsla,
@@ -517,6 +518,8 @@ impl SelectionRange {
 #[derive(Clone)]
 pub struct Content {
     pub cells: Vec<IndexedCell>,
+    /// Inline images on the visible lines, lowest z-index first.
+    pub images: Vec<TerminalImage>,
     pub mode: Modes,
     pub total_lines: usize,
     pub display_offset: usize,
@@ -552,6 +555,7 @@ impl Default for Content {
     fn default() -> Self {
         Content {
             cells: Default::default(),
+            images: Default::default(),
             mode: Default::default(),
             total_lines: Default::default(),
             display_offset: Default::default(),

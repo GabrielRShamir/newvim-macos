@@ -170,6 +170,8 @@ pub struct TerminalView {
     scroll_handle: TerminalScrollHandle,
     ime_state: Option<ImeState>,
     self_handle: WeakEntity<Self>,
+    /// What `TerminalElement` built for the inline images on screen.
+    image_cache: terminal_element::ImageCache,
     rename_editor: Option<Entity<Editor>>,
     rename_editor_subscription: Option<Subscription>,
     _subscriptions: Vec<Subscription>,
@@ -310,6 +312,7 @@ impl TerminalView {
             custom_title: None,
             ime_state: None,
             self_handle: cx.entity().downgrade(),
+            image_cache: Default::default(),
             rename_editor: None,
             rename_editor_subscription: None,
             _subscriptions: subscriptions,
