@@ -14,7 +14,7 @@ path = "src/main.rs"
 
 [features]
 # One feature per module (docs/adr/0001). `--no-default-features` is the core editor.
-default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tailscale", "org", "tabs", "previews", "terminal", "workspace-tools"]
+default = ["syntax", "vim", "which-key", "theme-selector", "keymap-editor", "welcome", "settings-ui", "import", "playground", "extensions", "tailscale", "org", "tabs", "previews", "terminal", "workspace-tools", "arcade"]
 # Tree-sitter grammars for the built-in languages (highlighting, indentation, outline).
 syntax = ["languages/load-grammars"]
 # Grammars compiled to WASM (from extensions). Adds wasmtime, about 6.7 MB. Off by default.
@@ -38,6 +38,8 @@ welcome = ["dep:newvim_welcome", "vim"]
 # Bonsplit-style tab and pane policies (the `tabs.preset` setting) over the workspace.
 tabs = ["dep:newvim_tabs_ui"]
 previews = ["dep:image_viewer", "dep:markdown_preview"]
+# A page showing the arcade pieces (pixel type, key chips, mode pills) and theme colours.
+arcade = ["dep:newvim_arcade"]
 terminal = ["dep:terminal_view"]
 workspace-tools = ["dep:newvim_workspace_tools"]
 
@@ -70,6 +72,7 @@ newvim_org_ui = { workspace = true, optional = true }
 newvim_playground = { workspace = true, optional = true }
 newvim_tailnet = { workspace = true, optional = true }
 newvim_tabs_ui = { workspace = true, optional = true }
+newvim_arcade = { workspace = true, optional = true }
 newvim_welcome = { workspace = true, optional = true }
 newvim_workspace_tools = { workspace = true, optional = true }
 node_runtime.workspace = true
