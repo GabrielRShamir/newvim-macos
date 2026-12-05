@@ -1,7 +1,10 @@
 //! Connecting to the chosen device: a modal for progress and passwords, then a new
 //! window holding the remote folder. The local window is left as it was.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use anyhow::{Context as _, Result};
 use askpass::EncryptedPassword;
@@ -166,31 +169,175 @@ async fn connection_options(
         username: Some(address.user.clone()),
         args,
         nickname: Some(peer.host_name.clone()),
-        // The device may have no internet access, and there is no download site anyway.
+        // The device may have no internet access; this computer fetches the server instead.
         upload_binary_over_ssh: true,
         ..Default::default()
     }))
 }
 
-/// The server program to copy to a device of this `platform`: an archive beside this
-/// app or in the data folder. The remote side unpacks it, so it must be compressed.
-fn server_binary(platform: RemotePlatform) -> Result<PathBuf> {
-    let name = server_archive_name(platform.os.as_str(), platform.arch.as_str());
-    let beside_app = std::env::current_exe()
-        .ok()
-        .and_then(|exe| Some(exe.parent()?.to_path_buf()));
-    beside_app
-        .into_iter()
-        .chain([paths::remote_servers_dir().clone()])
-        .map(|folder| folder.join(&name))
-        .find(|path| path.is_file())
-        .with_context(|| {
-            format!(
-                "This device needs the NewVim server program and this computer has no copy of it. \
-                 Run scripts/build_remote_server.sh and copy \"{name}\" into {}",
-                paths::remote_servers_dir().display()
+use crate::server_release::MANIFEST as SERVER_MANIFEST_NAME;
+
+/// The server program to copy to a device of this `platform`: an archive bundled in the
+/// app, installed or cached in the data folder, or else downloaded from NewVim's signed
+/// GitHub release (as Rex.app does). The remote side unpacks it, so it must be compressed.
+async fn server_binary(
+    platform: RemotePlatform,
+    release_channel: ReleaseChannel,
+    version: Option<&Version>,
+) -> Result<PathBuf> {
+    let current_exe = std::env::current_exe().ok();
+    let data_dir = paths::remote_servers_dir();
+    let search_dirs = server_search_dirs(current_exe.as_deref(), data_dir);
+    let expected_version = version.map(|version| remote::server_version(release_channel, version));
+    let not_found = match find_server_binary(
+        platform,
+        expected_version.as_deref(),
+        &search_dirs,
+        data_dir,
+    ) {
+        Ok(path) => return Ok(path),
+        Err(error) => error,
+    };
+    let Some(expected) = expected_version else {
+        return Err(not_found);
+    };
+    let (os, arch) = (platform.os.as_str(), platform.arch.as_str());
+    let release = crate::server_release::Release {
+        platform_key: &format!("{os}-{arch}"),
+        archive_name: &server_archive_name(os, arch),
+        server_version: &expected,
+        channel: release_channel.dev_name(),
+    };
+    crate::server_release::get(&release, data_dir)
+        .await
+        .map_err(|error| {
+            anyhow::anyhow!(
+                "Could not download the NewVim server program for this device: {error:#}. \
+                 No local copy was usable either: {not_found:#}"
             )
         })
+}
+
+/// Ordered search directories for bundled or installed `newvim-remote-server` archives.
+///
+/// Inside a macOS `.app` bundle (`.../Contents/MacOS/<exe>`), checks
+/// `Contents/Resources/remote_servers` first so non-executable payload archives stay out
+/// of `Contents/MacOS` and satisfy macOS bundle signing rules.
+fn server_search_dirs(current_exe: Option<&Path>, data_servers_dir: &Path) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(exe_dir) = current_exe.and_then(|exe| exe.parent()) {
+        if exe_dir.file_name().and_then(|name| name.to_str()) == Some("MacOS")
+            && let Some(contents_dir) = exe_dir.parent()
+            && contents_dir.file_name().and_then(|name| name.to_str()) == Some("Contents")
+        {
+            dirs.push(contents_dir.join("Resources").join("remote_servers"));
+        }
+        dirs.push(exe_dir.join("remote_servers"));
+        dirs.push(exe_dir.to_path_buf());
+    }
+    if !dirs.iter().any(|dir| dir == data_servers_dir) {
+        dirs.push(data_servers_dir.to_path_buf());
+    }
+    dirs
+}
+
+fn find_server_binary(
+    platform: RemotePlatform,
+    expected_server_version: Option<&str>,
+    search_dirs: &[PathBuf],
+    data_servers_dir: &Path,
+) -> Result<PathBuf> {
+    let os = platform.os.as_str();
+    let arch = platform.arch.as_str();
+    let name = server_archive_name(os, arch);
+    let platform_key = format!("{os}-{arch}");
+    let mut skipped_reasons = Vec::new();
+
+    for folder in search_dirs {
+        let candidate = folder.join(&name);
+        let manifest_path = folder.join(SERVER_MANIFEST_NAME);
+        if manifest_path.is_file() {
+            match validate_manifest_for_archive(
+                &manifest_path,
+                &platform_key,
+                &name,
+                expected_server_version,
+            ) {
+                Ok(()) => {
+                    if candidate.is_file() {
+                        return Ok(candidate);
+                    }
+                    skipped_reasons.push(format!(
+                        "{} has {SERVER_MANIFEST_NAME} but is missing \"{name}\"",
+                        folder.display()
+                    ));
+                }
+                Err(reason) => {
+                    skipped_reasons.push(format!("{}: {reason}", folder.display()));
+                }
+            }
+        } else if candidate.is_file() {
+            return Ok(candidate);
+        }
+    }
+
+    if !skipped_reasons.is_empty() {
+        anyhow::bail!(
+            "No matching NewVim server archive \"{name}\" was found ({}). \
+             Install the matching server pack or run scripts/build_remote_server.sh and copy \"{name}\" into {}",
+            skipped_reasons.join("; "),
+            data_servers_dir.display()
+        );
+    }
+
+    anyhow::bail!(
+        "This device needs the NewVim server program and this computer has no copy of it. \
+         Run scripts/build_remote_server.sh and copy \"{name}\" into {}",
+        data_servers_dir.display()
+    )
+}
+
+fn validate_manifest_for_archive(
+    manifest_path: &Path,
+    platform_key: &str,
+    expected_filename: &str,
+    expected_server_version: Option<&str>,
+) -> Result<()> {
+    let bytes = std::fs::read(manifest_path)
+        .with_context(|| format!("reading {}", manifest_path.display()))?;
+    let manifest: serde_json::Value = serde_json::from_slice(&bytes)
+        .with_context(|| format!("invalid JSON in {}", manifest_path.display()))?;
+
+    let schema_version = manifest.get("schema_version").and_then(|v| v.as_u64());
+    if schema_version != Some(1) {
+        anyhow::bail!("unsupported {SERVER_MANIFEST_NAME} schema_version");
+    }
+
+    let found_version = manifest
+        .get("server_version")
+        .and_then(|v| v.as_str())
+        .filter(|v| !v.is_empty())
+        .context("missing server_version in manifest.json")?;
+
+    if let Some(expected) = expected_server_version
+        && found_version != expected
+    {
+        anyhow::bail!("server pack version is {found_version}, expected {expected}");
+    }
+
+    if let Some(archives) = manifest.get("archives").and_then(|v| v.as_object()) {
+        let entry = archives
+            .get(platform_key)
+            .with_context(|| format!("platform {platform_key} is not in {SERVER_MANIFEST_NAME}"))?;
+        let listed_filename = entry.get("filename").and_then(|v| v.as_str());
+        if listed_filename != Some(expected_filename) {
+            anyhow::bail!(
+                "{SERVER_MANIFEST_NAME} lists {listed_filename:?} for {platform_key}, expected \"{expected_filename}\""
+            );
+        }
+    }
+
+    Ok(())
 }
 
 /// `scripts/build_remote_server.sh` writes archives under these names.
@@ -235,11 +382,17 @@ impl RemoteClientDelegate for Delegate {
     fn download_server_binary_locally(
         &self,
         platform: RemotePlatform,
-        _: ReleaseChannel,
-        _: Option<Version>,
-        _: &mut AsyncApp,
+        release_channel: ReleaseChannel,
+        version: Option<Version>,
+        cx: &mut AsyncApp,
     ) -> Task<Result<PathBuf>> {
-        Task::ready(server_binary(platform))
+        self.set_status(
+            Some("Getting the NewVim server program for this device…"),
+            cx,
+        );
+        cx.background_spawn(async move {
+            server_binary(platform, release_channel, version.as_ref()).await
+        })
     }
 
     fn set_status(&self, status: Option<&str>, cx: &mut AsyncApp) {
@@ -379,16 +532,170 @@ impl Focusable for ConnectModal {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use remote::{RemoteArch, RemoteOs};
+
+    fn write_manifest(dir: &Path, server_version: &str, platform_key: &str, filename: &str) {
+        let manifest = serde_json::json!({
+            "schema_version": 1,
+            "channel": "dev",
+            "app_version": "0.1.0",
+            "commit": server_version,
+            "server_version": server_version,
+            "archives": {
+                platform_key: {
+                    "filename": filename,
+                }
+            }
+        });
+        std::fs::write(
+            dir.join(SERVER_MANIFEST_NAME),
+            serde_json::to_vec_pretty(&manifest).unwrap(),
+        )
+        .unwrap();
+    }
 
     #[test]
     fn server_archive_names_match_the_build_script() {
+        for (os, arch, expected) in [
+            ("macos", "x86_64", "newvim-remote-server-macos-x86_64.gz"),
+            ("macos", "aarch64", "newvim-remote-server-macos-aarch64.gz"),
+            ("linux", "x86_64", "newvim-remote-server-linux-x86_64.gz"),
+            ("linux", "aarch64", "newvim-remote-server-linux-aarch64.gz"),
+            (
+                "windows",
+                "x86_64",
+                "newvim-remote-server-windows-x86_64.zip",
+            ),
+            (
+                "windows",
+                "aarch64",
+                "newvim-remote-server-windows-aarch64.zip",
+            ),
+        ] {
+            assert_eq!(server_archive_name(os, arch), expected);
+        }
+    }
+
+    #[test]
+    fn macos_app_bundle_searches_contents_resources_first() {
+        let exe = Path::new("/Applications/NewVim.app/Contents/MacOS/newvim");
+        let data = Path::new("/Users/test/Library/Application Support/NewVim/remote_servers");
+        let dirs = server_search_dirs(Some(exe), data);
         assert_eq!(
-            server_archive_name("linux", "x86_64"),
-            "newvim-remote-server-linux-x86_64.gz"
+            dirs,
+            vec![
+                PathBuf::from("/Applications/NewVim.app/Contents/Resources/remote_servers"),
+                PathBuf::from("/Applications/NewVim.app/Contents/MacOS/remote_servers"),
+                PathBuf::from("/Applications/NewVim.app/Contents/MacOS"),
+                data.to_path_buf(),
+            ]
         );
-        assert_eq!(
-            server_archive_name("windows", "aarch64"),
-            "newvim-remote-server-windows-aarch64.zip"
-        );
+    }
+
+    #[test]
+    fn finds_bundled_archive_with_matching_manifest() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bundle_exe = tmp.path().join("NewVim.app/Contents/MacOS/newvim");
+        let resources_dir = tmp
+            .path()
+            .join("NewVim.app/Contents/Resources/remote_servers");
+        let data_dir = tmp.path().join("data/remote_servers");
+        std::fs::create_dir_all(bundle_exe.parent().unwrap()).unwrap();
+        std::fs::create_dir_all(&resources_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+
+        let archive_name = "newvim-remote-server-linux-x86_64.gz";
+        let archive_path = resources_dir.join(archive_name);
+        std::fs::write(&archive_path, b"compressed").unwrap();
+        write_manifest(&resources_dir, "abc1234", "linux-x86_64", archive_name);
+
+        let dirs = server_search_dirs(Some(&bundle_exe), &data_dir);
+        let found = find_server_binary(
+            RemotePlatform {
+                os: RemoteOs::Linux,
+                arch: RemoteArch::X86_64,
+            },
+            Some("abc1234"),
+            &dirs,
+            &data_dir,
+        )
+        .unwrap();
+        assert_eq!(found, archive_path);
+    }
+
+    #[test]
+    fn rejects_stale_manifest_and_falls_through_to_matching_data_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bundled_dir = tmp.path().join("bundled");
+        let data_dir = tmp.path().join("data");
+        std::fs::create_dir_all(&bundled_dir).unwrap();
+        std::fs::create_dir_all(&data_dir).unwrap();
+
+        let archive_name = "newvim-remote-server-windows-aarch64.zip";
+        std::fs::write(bundled_dir.join(archive_name), b"old-zip").unwrap();
+        write_manifest(&bundled_dir, "old-commit", "windows-aarch64", archive_name);
+
+        let platform = RemotePlatform {
+            os: RemoteOs::Windows,
+            arch: RemoteArch::Aarch64,
+        };
+        let dirs = vec![bundled_dir, data_dir.clone()];
+
+        // With only the stale pack present, lookup fails clearly instead of uploading stale bytes.
+        let err = find_server_binary(platform, Some("new-commit"), &dirs, &data_dir).unwrap_err();
+        let msg = format!("{err:#}");
+        assert!(msg.contains("old-commit"), "unexpected error: {msg}");
+        assert!(msg.contains("new-commit"), "unexpected error: {msg}");
+
+        // Once the matching archive is in data_dir, lookup falls through and finds it.
+        let fresh_archive = data_dir.join(archive_name);
+        std::fs::write(&fresh_archive, b"new-zip").unwrap();
+        write_manifest(&data_dir, "new-commit", "windows-aarch64", archive_name);
+
+        let found = find_server_binary(platform, Some("new-commit"), &dirs, &data_dir).unwrap();
+        assert_eq!(found, fresh_archive);
+    }
+
+    #[test]
+    fn accepts_manual_archive_without_manifest() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data_dir = tmp.path().join("remote_servers");
+        std::fs::create_dir_all(&data_dir).unwrap();
+
+        let archive = data_dir.join("newvim-remote-server-macos-aarch64.gz");
+        std::fs::write(&archive, b"manual-build").unwrap();
+
+        let found = find_server_binary(
+            RemotePlatform {
+                os: RemoteOs::MacOs,
+                arch: RemoteArch::Aarch64,
+            },
+            Some("any-version"),
+            std::slice::from_ref(&data_dir),
+            &data_dir,
+        )
+        .unwrap();
+        assert_eq!(found, archive);
+    }
+
+    #[test]
+    fn rejects_corrupt_manifest() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data_dir = tmp.path().join("remote_servers");
+        std::fs::create_dir_all(&data_dir).unwrap();
+        std::fs::write(data_dir.join("newvim-remote-server-linux-aarch64.gz"), b"x").unwrap();
+        std::fs::write(data_dir.join(SERVER_MANIFEST_NAME), b"{not valid json").unwrap();
+
+        let err = find_server_binary(
+            RemotePlatform {
+                os: RemoteOs::Linux,
+                arch: RemoteArch::Aarch64,
+            },
+            Some("abc"),
+            std::slice::from_ref(&data_dir),
+            &data_dir,
+        )
+        .unwrap_err();
+        assert!(format!("{err:#}").contains("invalid JSON"));
     }
 }

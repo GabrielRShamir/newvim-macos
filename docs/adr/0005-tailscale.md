@@ -103,19 +103,48 @@ Host keys: for a peer that runs Tailscale SSH, the keys Tailscale reports are wr
 question and a changed key is refused. Other peers use the user's own `known_hosts`.
 
 Server program: the remote side runs `newvim-remote-server` (the port of Zed's
-`remote_server`, `crates/remote_server`, installed under `~/.newvim_server/`). Nothing is
-downloaded. NewVim copies its own archive over `ssh` (`upload_binary_over_ssh`):
-`newvim-remote-server-<os>-<arch>.gz` beside the app or in `<data dir>/remote_servers`.
+`remote_server`, `crates/remote_server`, installed under `~/.newvim_server/`). The remote host
+downloads nothing. NewVim copies its own archive over `ssh` (`upload_binary_over_ssh`):
+`newvim-remote-server-<os>-<arch>.{gz,zip}` inside `Contents/Resources/remote_servers`
+(for a macOS `.app` bundle), `<exe dir>/remote_servers`, beside the app executable, or in
+`<data dir>/remote_servers`. When a `manifest.json` is present alongside the archives,
+NewVim checks its `server_version` before uploading and refuses stale or mismatched packs.
 `scripts/build_remote_server.sh` builds the server for this machine (and for Linux musl
 targets when a cross linker is installed) and writes those archives to
-`target/remote_server/dist/`. In the Dev channel client and server must come from the same
+`target/remote_server/dist/` (or `--out-dir DIR`). For an automated build, pass one Rust
+target explicitly, for example
+`scripts/build_remote_server.sh --out-dir DIR --meta-out FILE --smoke-test aarch64-apple-darwin`.
+This builds only that target, fails if its compiler/linker is unavailable, only runs
+`version` on native builds when `--smoke-test` is requested, and never executes a foreign
+binary. Windows archives are deterministic ZIP files containing `remote_server.exe`, the
+name required by the SSH installer; creating them requires Python 3 (standard library
+only). Unix archives are deterministic gzip files. Explicit targets accept x86_64 and
+aarch64 for macOS, Linux (gnu or musl; native Linux musl builds use `musl-gcc` for C
+dependencies), and Windows (msvc). Use only one Linux ABI in a distribution: both produce
+the same platform archive name. `scripts/package_remote_servers.py` assembles and verifies
+a commit-pinned six-target directory (`manifest.json` + `SHA256SUMS` + optional `.tar.gz`
+server pack), `.github/workflows/remote-server.yml` runs the six native host builds and
+assembly job, and `scripts/bundle_mac.sh --remote-servers-dir DIR` stages verified
+archives into `NewVim.app/Contents/Resources/remote_servers` before strict code signing.
+Distribution follows Rex.app (question 0076): the app bundles only the macOS archives.
+For any other host, NewVim downloads `newvim-remote-server-<os>-<arch>` from GitHub release
+`server-<server_version>` using `curl`. The download is used only if `manifest.json.sig`
+verifies with `ssh-keygen -Y verify` against `crates/newvim_tailnet/src/server_signers`
+and the manifest's version, channel and SHA-256 match. It is cached in
+`<data dir>/remote_servers/<server_version>/`, re-verified on every use, and uploaded over
+ssh as before. Server releases are immutable and only `main` can publish them, using a key
+held in the protected `server-release` environment. This is the
+one place the app downloads anything; it runs only when a remote host needs a server the
+app does not have.
+
+In the Dev channel client and server must come from the same
 commit: the server's version is the commit hash.
 
 The server keeps worktrees, buffers, search, built-in language servers, Git, tasks,
 settings and terminals. Removed with the rest of phase 1: Zed client and telemetry, crash
 reporting, extension hosting, agents, context servers, notebook kernels, the remote
-debugger. Its HTTP client refuses every request. macOS arm64 release binary: 76.1 MB
-(not size-tuned; it is a separate program and does not count against the editor).
+debugger. Its HTTP client refuses every request. macOS arm64 release binary (size-tuned
+fat LTO profile): 30 MB stripped, 14.6 MB `.gz` archive (14,625,988 bytes).
 
 Not verified: an actual remote session. No peer on the development tailnet runs
 Tailscale SSH and the machine has no key-based SSH target, so everything after the

@@ -8,6 +8,7 @@
 
 mod address;
 mod connect;
+mod server_release;
 
 use std::sync::Arc;
 
