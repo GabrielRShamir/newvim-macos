@@ -158,10 +158,12 @@ pub enum HideMouseMode {
 )]
 #[serde(rename_all = "snake_case")]
 pub enum ReduceMotionMode {
+    /// Follow the operating system's Reduce Motion setting
+    #[default]
+    System,
     /// Always reduce motion
     On,
     /// Never reduce motion
-    #[default]
     Off,
 }
 
@@ -272,7 +274,7 @@ pub struct SettingsContent {
     /// Whether to reduce non-essential motion in the UI, such as loading
     /// spinners and pulsating labels, by rendering them in a static state.
     ///
-    /// Default: off
+    /// Default: system
     pub reduce_motion: Option<ReduceMotionMode>,
 
     /// Configuration for session-related features

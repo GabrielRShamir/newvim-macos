@@ -11,6 +11,7 @@ mod home;
 #[cfg(feature = "import")]
 mod import;
 mod menus;
+mod mode_pill;
 mod modules;
 mod startup;
 
@@ -125,6 +126,7 @@ fn main() {
         zed_actions::init();
         release_channel::init(semver::Version::parse(APP_VERSION).unwrap(), cx);
         settings::init(cx);
+        follow_reduce_motion_setting(cx);
         zlog_settings::init(cx);
         <dyn Fs>::set_global(fs.clone(), cx);
         load_embedded_fonts(cx);
@@ -185,7 +187,9 @@ fn main() {
             let Some(window) = window else { return };
             let cursor_position =
                 cx.new(|_| go_to_line::cursor_position::CursorPosition::new(workspace));
+            let mode_pill = cx.new(|cx| mode_pill::ModePill::new(workspace, cx));
             workspace.status_bar().update(cx, |status_bar, cx| {
+                status_bar.add_left_item(mode_pill, window, cx);
                 status_bar.add_right_item(cursor_position, window, cx);
             });
         })
@@ -323,6 +327,24 @@ fn import_config(window: &mut gpui::Window, cx: &mut gpui::Context<Workspace>) {
     .detach_and_log_err(cx);
 }
 
+/// Applies `reduce_motion`; the default, `system`, follows macOS Reduce Motion as it changes.
+fn follow_reduce_motion_setting(cx: &mut App) {
+    use gpui::ReadGlobal as _;
+    fn apply(cx: &mut App) {
+        let mode = settings::SettingsStore::global(cx)
+            .merged_settings()
+            .reduce_motion
+            .unwrap_or_default();
+        match mode {
+            settings::ReduceMotionMode::System => cx.follow_system_reduce_motion(),
+            settings::ReduceMotionMode::On => cx.set_reduce_motion(true),
+            settings::ReduceMotionMode::Off => cx.set_reduce_motion(false),
+        }
+    }
+    apply(cx);
+    cx.observe_global::<settings::SettingsStore>(apply).detach();
+}
+
 fn load_embedded_fonts(cx: &App) {
     let assets = cx.asset_source();
     let fonts = assets
@@ -345,5 +367,33 @@ fn build_window_options(_display: Option<uuid::Uuid>, _cx: &mut App) -> WindowOp
             traffic_light_position: Some(point(px(9.0), px(9.0))),
         }),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{TestAppContext, UpdateGlobal as _};
+    use settings::{ReduceMotionMode, SettingsStore};
+
+    #[gpui::test]
+    fn reduce_motion_follows_the_system_until_set(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let store = SettingsStore::test(cx);
+            cx.set_global(store);
+            super::follow_reduce_motion_setting(cx);
+        });
+        let reduce_motion = |cx: &mut TestAppContext| cx.update(|cx| cx.reduce_motion());
+
+        cx.simulate_system_reduce_motion(true);
+        assert!(reduce_motion(cx), "the default follows the system");
+        cx.simulate_system_reduce_motion(false);
+        assert!(!reduce_motion(cx));
+
+        cx.update(|cx| {
+            SettingsStore::update_global(cx, |store, cx| {
+                store.update_user_settings(cx, |s| s.reduce_motion = Some(ReduceMotionMode::On))
+            })
+        });
+        assert!(reduce_motion(cx), "\"on\" ignores the system");
     }
 }
