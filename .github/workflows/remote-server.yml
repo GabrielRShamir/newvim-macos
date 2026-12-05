@@ -1,0 +1,295 @@
+name: Remote Server Matrix
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel override (blank uses crates/newvim/RELEASE_CHANNEL)"
+        required: false
+        default: ""
+        type: choice
+        options:
+          - ""
+          - dev
+          - nightly
+          - preview
+          - stable
+      allow_partial:
+        description: "Allow assembling fewer than all six host targets (debugging only)"
+        required: false
+        default: false
+        type: boolean
+  workflow_call:
+    inputs:
+      channel:
+        description: "Release channel override (blank uses crates/newvim/RELEASE_CHANNEL)"
+        required: false
+        default: ""
+        type: string
+    outputs:
+      server_version:
+        description: "Pinned newvim-remote-server version string"
+        value: ${{ jobs.plan.outputs.server_version }}
+      channel:
+        description: "Pinned release channel"
+        value: ${{ jobs.plan.outputs.channel }}
+      commit:
+        description: "Pinned Git commit SHA"
+        value: ${{ jobs.plan.outputs.commit }}
+      dir_artifact:
+        description: "Artifact name containing the verified remote_servers directory"
+        value: ${{ jobs.assemble.outputs.dir_artifact }}
+      pack_artifact:
+        description: "Artifact name containing the standalone remote_servers tarball"
+        value: ${{ jobs.assemble.outputs.pack_artifact }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  plan:
+    name: Pin commit and server version
+    runs-on: ubuntu-24.04
+    outputs:
+      commit: ${{ steps.pin.outputs.commit }}
+      channel: ${{ steps.pin.outputs.channel }}
+      app_version: ${{ steps.pin.outputs.app_version }}
+      server_version: ${{ steps.pin.outputs.server_version }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+
+      - name: Resolve pinned build inputs
+        id: pin
+        shell: bash
+        env:
+          CHANNEL_INPUT: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          default_channel="$(tr -d '[:space:]' < crates/newvim/RELEASE_CHANNEL)"
+          channel="${CHANNEL_INPUT:-$default_channel}"
+          app_version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/newvim/Cargo.toml | head -1)"
+          case "$channel" in
+            dev|nightly) server_version="$commit" ;;
+            preview|stable) server_version="$app_version" ;;
+            *)
+              echo "Unsupported release channel: $channel" >&2
+              exit 2
+              ;;
+          esac
+          {
+            echo "commit=$commit"
+            echo "channel=$channel"
+            echo "app_version=$app_version"
+            echo "server_version=$server_version"
+          } >> "$GITHUB_OUTPUT"
+          echo "Pinned commit=$commit channel=$channel app_version=$app_version server_version=$server_version"
+
+  build:
+    name: build (${{ matrix.name }})
+    needs: [plan]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-aarch64
+            runner: macos-15
+            target: aarch64-apple-darwin
+            os: macos
+            arch: aarch64
+            ext: gz
+          - name: macos-x86_64
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            os: macos
+            arch: x86_64
+            ext: gz
+          - name: linux-x86_64
+            runner: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+            os: linux
+            arch: x86_64
+            ext: gz
+          - name: linux-aarch64
+            runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+            os: linux
+            arch: aarch64
+            ext: gz
+          - name: windows-x86_64
+            runner: windows-2025
+            target: x86_64-pc-windows-msvc
+            os: windows
+            arch: x86_64
+            ext: zip
+          - name: windows-aarch64
+            runner: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            os: windows
+            arch: aarch64
+            ext: zip
+    steps:
+      - name: Check out pinned commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Rust target
+        shell: bash
+        run: rustup target add "${{ matrix.target }}"
+
+      - name: Install Linux musl build tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools build-essential cmake pkg-config
+
+      - name: Install Metal toolchain
+        if: runner.os == 'macOS'
+        shell: bash
+        run: xcrun -f metal || sudo xcodebuild -downloadComponent MetalToolchain
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: remote-server-${{ matrix.name }}
+          workspaces: |
+            . -> target/remote_server
+
+      - name: Build, smoke-test, and archive newvim-remote-server
+        shell: bash
+        env:
+          ZED_RELEASE_CHANNEL: ${{ needs.plan.outputs.channel }}
+          EXPECTED_SERVER_VERSION: ${{ needs.plan.outputs.server_version }}
+        run: |
+          set -euo pipefail
+          out_dir="dist/${{ matrix.name }}"
+          rm -rf "$out_dir"
+          bash scripts/build_remote_server.sh \
+            --out-dir "$out_dir" \
+            --meta-out "$out_dir/${{ matrix.name }}.meta.json" \
+            --smoke-test \
+            "${{ matrix.target }}"
+
+      - name: Verify Linux musl binary has no OpenSSL or glibc linkage
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bin="target/remote_server/${{ matrix.target }}/release/newvim-remote-server"
+          ldd_out="$(ldd "$bin" 2>&1 || true)"
+          echo "$ldd_out"
+          if printf '%s\n' "$ldd_out" | grep -Eq 'libssl|libcrypto|libc\.so\.6'; then
+            echo "Unexpected dynamic library dependency in musl server binary" >&2
+            exit 1
+          fi
+
+      - name: Upload target archive and metadata
+        uses: actions/upload-artifact@v4
+        with:
+          name: remote-server-${{ matrix.name }}
+          path: dist/${{ matrix.name }}
+          if-no-files-found: error
+          retention-days: 14
+
+  assemble:
+    name: Assemble and verify all six host servers
+    needs: [plan, build]
+    runs-on: ubuntu-24.04
+    outputs:
+      dir_artifact: newvim-remote-servers-dir
+      pack_artifact: newvim-remote-servers-pack
+    steps:
+      - name: Check out pinned commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          fetch-depth: 1
+
+      - name: Download all target artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: remote-server-*
+          path: downloaded
+
+      - name: Assemble, verify payloads, and create server pack
+        shell: bash
+        env:
+          ALLOW_PARTIAL: ${{ inputs.allow_partial }}
+        run: |
+          set -euo pipefail
+          extra_args=()
+          verify_args=()
+          if [[ "$ALLOW_PARTIAL" == "true" ]]; then
+            extra_args+=(--allow-partial)
+          else
+            verify_args+=(--require-all-six)
+          fi
+          pack_name="newvim-remote-servers-${{ needs.plan.outputs.channel }}-${{ needs.plan.outputs.server_version }}.tar.gz"
+          python3 scripts/package_remote_servers.py assemble \
+            --input-dir downloaded \
+            --output-dir assembled/remote_servers \
+            --expected-commit "${{ needs.plan.outputs.commit }}" \
+            --expected-channel "${{ needs.plan.outputs.channel }}" \
+            --expected-server-version "${{ needs.plan.outputs.server_version }}" \
+            --require-smoke-test \
+            --pack-tar-gz "assembled/$pack_name" \
+            "${extra_args[@]}"
+          python3 scripts/package_remote_servers.py verify \
+            --dir assembled/remote_servers \
+            --expected-commit "${{ needs.plan.outputs.commit }}" \
+            --expected-channel "${{ needs.plan.outputs.channel }}" \
+            --expected-server-version "${{ needs.plan.outputs.server_version }}" \
+            "${verify_args[@]}"
+
+      - name: Write build summary
+        shell: bash
+        run: |
+          python3 - assembled/remote_servers/manifest.json >> "$GITHUB_STEP_SUMMARY" <<'PYSUM'
+          import json
+          import sys
+
+          manifest = json.load(open(sys.argv[1], encoding="utf-8"))
+          print(f"### Remote Server Pack (`{manifest['channel']}` / `{manifest['server_version']}`)")
+          print()
+          print("| Platform | Archive | Size (MB) | SHA-256 |")
+          print("| --- | --- | ---: | --- |")
+          total = 0
+          for key, entry in sorted(manifest["archives"].items()):
+              size = entry["size_bytes"]
+              total += size
+              print(f"| `{key}` | `{entry['filename']}` | {size / (1024 * 1024):.2f} | `{entry['sha256'][:16]}...` |")
+          print(f"| **Total** | | **{total / (1024 * 1024):.2f}** | |")
+          PYSUM
+
+      - name: Upload verified remote_servers directory
+        uses: actions/upload-artifact@v4
+        with:
+          name: newvim-remote-servers-dir
+          path: assembled/remote_servers
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload standalone server pack tarball
+        uses: actions/upload-artifact@v4
+        with:
+          name: newvim-remote-servers-pack
+          path: assembled/newvim-remote-servers-*.tar.gz
+          if-no-files-found: error
+          retention-days: 14

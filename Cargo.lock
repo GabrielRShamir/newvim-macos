@@ -5878,6 +5878,8 @@ dependencies = [
  "release_channel",
  "remote",
  "semver",
+ "serde_json",
+ "tempfile",
  "ui",
  "util",
  "workspace",

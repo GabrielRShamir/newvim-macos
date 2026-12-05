@@ -1,12 +1,39 @@
 #!/usr/bin/env bash
 # Builds target/release/bundle/NewVim.app (pre-alpha, ad-hoc signed, not notarized).
-# Usage: scripts/bundle_mac.sh [--skip-build]
+# Usage: scripts/bundle_mac.sh [--skip-build] [--remote-servers-dir DIR]
 set -euo pipefail
+
+skip_build=false
+remote_servers_dir=""
+while (( $# > 0 )); do
+  case "$1" in
+    --skip-build)
+      skip_build=true
+      shift
+      ;;
+    --remote-servers-dir)
+      if (( $# < 2 )) || [[ -z "$2" ]]; then
+        echo "Usage: $0 [--skip-build] [--remote-servers-dir DIR]" >&2
+        exit 2
+      fi
+      remote_servers_dir="$2"
+      shift 2
+      ;;
+    *)
+      echo "Usage: $0 [--skip-build] [--remote-servers-dir DIR]" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ -n "$remote_servers_dir" && "$remote_servers_dir" != /* ]]; then
+  remote_servers_dir="$PWD/$remote_servers_dir"
+fi
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-[[ "${1:-}" == "--skip-build" ]] || cargo build --release --locked -p newvim
+[[ "$skip_build" == true ]] || cargo build --release --locked -p newvim
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/newvim/Cargo.toml | head -1)"
 app="$root/target/release/bundle/NewVim.app"
@@ -85,6 +112,24 @@ cat > "$app/Contents/Info.plist" <<EOF
 EOF
 plutil -lint "$app/Contents/Info.plist" >/dev/null
 rm -rf "$work"
+
+if [[ -n "$remote_servers_dir" ]]; then
+  channel="$(tr -d '[:space:]' < crates/newvim/RELEASE_CHANNEL)"
+  channel="${ZED_RELEASE_CHANNEL:-$channel}"
+  commit="$(git rev-parse HEAD)"
+  case "$channel" in
+    dev|nightly) expected_server_version="$commit" ;;
+    *) expected_server_version="$version" ;;
+  esac
+  python3 scripts/package_remote_servers.py verify \
+    --dir "$remote_servers_dir" \
+    --expected-commit "$commit" \
+    --expected-channel "$channel" \
+    --expected-server-version "$expected_server_version"
+  mkdir -p "$app/Contents/Resources/remote_servers"
+  cp -R "$remote_servers_dir/." "$app/Contents/Resources/remote_servers/"
+  echo "remote_servers: bundled verified archives in Contents/Resources/remote_servers"
+fi
 
 codesign --force --deep --sign - "$app"
 codesign --verify --strict "$app"
