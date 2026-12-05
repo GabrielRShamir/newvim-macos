@@ -1,0 +1,12 @@
+root = Window("NewVim", launcher)
+launcher = Launcher("Workspace", actions, local, devices)
+devices = Devices(tailnet, [], fleet)
+tailnet = Tailnet("app", "running", "you@example.com")
+local = Recents("This Mac", [])
+actions = [open, newFile]
+open = StartButton("Open File or Folder…", "folder_open", "⌘O", true)
+newFile = StartButton("New File", "plus", "⌘N", false)
+fleet = [d1, d2, d3]
+d1 = Device("studio", "macOS", "tailscale-ssh", true, 0)
+d2 = Device("pocket", "iOS", "none", false, 0)
+d3 = Device("atlas", "Linux", "ssh", false, 2200)

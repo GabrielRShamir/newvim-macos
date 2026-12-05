@@ -1,0 +1,22 @@
+{
+  "name": "newvim-devices-prototype",
+  "private": true,
+  "description": "Clickable prototype of the start page Devices column (job 0081). Hand-written OpenUI Lang; nothing here ships in the app.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@openuidev/react-lang": "1.1.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "zod": "4.1.12"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.11"
+  },
+  "overrides": {
+    "@openuidev/lang-core": "1.1.1",
+    "@openuidev/devtools": "0.3.1",
+    "@openuidev/observability": "0.0.4"
+  }
+}
