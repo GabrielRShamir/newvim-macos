@@ -218,6 +218,7 @@ impl VsCodeSettings {
             reduce_motion: self.read_enum("workbench.reduceMotion", |s| match s {
                 "on" => Some(ReduceMotionMode::On),
                 "off" => Some(ReduceMotionMode::Off),
+                "auto" => Some(ReduceMotionMode::System),
                 _ => None,
             }),
             remote: RemoteSettingsContent::default(),
@@ -1358,7 +1359,7 @@ mod tests {
         );
         assert_eq!(
             imported_reduce_motion(r#"{ "workbench.reduceMotion": "auto" }"#),
-            None
+            Some(ReduceMotionMode::System)
         );
         assert_eq!(imported_reduce_motion("{}"), None);
     }

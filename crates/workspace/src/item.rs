@@ -199,6 +199,12 @@ pub trait Item: Focusable + EventEmitter<Self::Event> + Render + Sized {
         None
     }
 
+    /// The word the status-bar mode pill shows while this item is active, such as
+    /// "SETTINGS". `None` leaves the pill to the editing mode (Vim), if any.
+    fn mode_pill_label(&self, _: &App) -> Option<SharedString> {
+        None
+    }
+
     /// Returns the tab tooltip content.
     ///
     /// By default this returns a Tooltip text from
@@ -480,6 +486,7 @@ pub trait ItemHandle: 'static + Send {
     fn suggested_filename(&self, cx: &App) -> SharedString;
     fn tab_icon(&self, window: &Window, cx: &App) -> Option<Icon>;
     fn tab_tooltip_text(&self, cx: &App) -> Option<SharedString>;
+    fn mode_pill_label(&self, cx: &App) -> Option<SharedString>;
     fn tab_tooltip_content(&self, cx: &App) -> Option<TabTooltipContent>;
     fn dragged_tab_content(
         &self,
@@ -647,6 +654,10 @@ impl<T: Item> ItemHandle for Entity<T> {
 
     fn tab_tooltip_text(&self, cx: &App) -> Option<SharedString> {
         self.read(cx).tab_tooltip_text(cx)
+    }
+
+    fn mode_pill_label(&self, cx: &App) -> Option<SharedString> {
+        self.read(cx).mode_pill_label(cx)
     }
 
     fn dragged_tab_content(

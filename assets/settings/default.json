@@ -316,12 +316,14 @@
   // Whether to reduce non-essential motion in the UI, such as loading
   // spinners and pulsating labels, by rendering them in a static state.
   //
-  // May take 2 values:
-  // 1. Always reduce motion:
+  // May take 3 values:
+  // 1. Follow the system (macOS: Accessibility > Display > Reduce motion):
+  //    "system"
+  // 2. Always reduce motion:
   //    "on"
-  // 2. Never reduce motion:
+  // 3. Never reduce motion:
   //    "off"
-  "reduce_motion": "off",
+  "reduce_motion": "system",
   // Determines whether the focused panel follows the mouse location.
   "focus_follows_mouse": {
     "enabled": false,

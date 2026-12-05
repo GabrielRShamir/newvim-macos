@@ -1058,6 +1058,7 @@ pub struct App {
     pub(crate) mode: GpuiMode,
     pub(crate) cursor_hide_mode: CursorHideMode,
     pub(crate) reduce_motion: bool,
+    reduce_motion_follows_system: bool,
     /// Origin of the shared clock that phase-locks synced repeating animations.
     pub(crate) synced_animation_epoch: Instant,
     power_mode: PowerMode,
@@ -1178,6 +1179,7 @@ impl App {
                 quitting: false,
                 cursor_hide_mode: CursorHideMode::default(),
                 reduce_motion: false,
+                reduce_motion_follows_system: false,
                 synced_animation_epoch,
                 power_mode,
                 accessibility_force_disabled: false,
@@ -1196,6 +1198,19 @@ impl App {
         SystemWindowTabController::init(&mut app.borrow_mut());
         #[cfg(feature = "profiler")]
         crate::profiler::journal::observe_power(&app.borrow());
+
+        platform.on_reduce_motion_change(Box::new({
+            let app = Rc::downgrade(&app);
+            move || {
+                if let Some(app) = app.upgrade() {
+                    let cx = &mut app.borrow_mut();
+                    if cx.reduce_motion_follows_system {
+                        let system = cx.platform.should_reduce_motion();
+                        cx.apply_reduce_motion(system);
+                    }
+                }
+            }
+        }));
 
         platform.on_keyboard_layout_change(Box::new({
             let app = Rc::downgrade(&app);
@@ -1522,7 +1537,22 @@ impl App {
 
     /// Sets whether non-essential animations (e.g. loading spinners) should be
     /// rendered in a static state instead of animating.
+    /// This stops following the system setting; see
+    /// [`App::follow_system_reduce_motion`].
     pub fn set_reduce_motion(&mut self, reduce_motion: bool) {
+        self.reduce_motion_follows_system = false;
+        self.apply_reduce_motion(reduce_motion);
+    }
+
+    /// Reduces motion whenever the operating system asks for it (macOS:
+    /// Accessibility > Display > Reduce motion), now and when it changes.
+    pub fn follow_system_reduce_motion(&mut self) {
+        self.reduce_motion_follows_system = true;
+        let system = self.platform.should_reduce_motion();
+        self.apply_reduce_motion(system);
+    }
+
+    fn apply_reduce_motion(&mut self, reduce_motion: bool) {
         if self.reduce_motion != reduce_motion {
             self.reduce_motion = reduce_motion;
             self.refresh_windows();
