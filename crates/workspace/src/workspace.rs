@@ -4189,6 +4189,17 @@ impl Workspace {
             .flat_map(|pane| pane.read(cx).items_of_type())
     }
 
+    /// What the status-bar mode pill shows for the active screen: "START" on the
+    /// empty start page, or the active item's [`Item::mode_pill_label`]. `None`
+    /// means a text editor is active and the editing mode (Vim) owns the pill.
+    pub fn mode_pill_label(&self, cx: &App) -> Option<SharedString> {
+        match self.active_item(cx) {
+            Some(item) => item.mode_pill_label(cx),
+            None if self.visible_worktrees(cx).next().is_none() => Some("START".into()),
+            None => None,
+        }
+    }
+
     pub fn active_item(&self, cx: &App) -> Option<Box<dyn ItemHandle>> {
         self.active_pane().read(cx).active_item()
     }
@@ -12023,6 +12034,39 @@ mod tests {
     }
 
     #[gpui::test]
+    async fn test_mode_pill_label(cx: &mut TestAppContext) {
+        init_test(cx);
+        let fs = FakeFs::new(cx.executor());
+        fs.insert_tree("/root", json!({ "one": "" })).await;
+
+        let project = Project::test(fs.clone(), [], cx).await;
+        let (workspace, cx) =
+            cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
+        let label =
+            |cx: &mut VisualTestContext| workspace.read_with(cx, |w, cx| w.mode_pill_label(cx));
+        assert_eq!(label(cx).as_deref(), Some("START"), "empty start page");
+
+        let item = cx.new(TestItem::new);
+        workspace.update_in(cx, |w, window, cx| {
+            w.add_item_to_active_pane(Box::new(item), None, true, window, cx)
+        });
+        assert_eq!(
+            label(cx),
+            None,
+            "an item without its own pill leaves it to Vim"
+        );
+
+        let project = Project::test(fs, ["/root".as_ref()], cx).await;
+        let (workspace, cx) =
+            cx.add_window_view(|window, cx| Workspace::test_new(project.clone(), window, cx));
+        assert_eq!(
+            workspace.read_with(cx, |w, cx| w.mode_pill_label(cx)),
+            None,
+            "an open folder shows no start page"
+        );
+    }
+
+    #[gpui::test]
     async fn test_close_window(cx: &mut TestAppContext) {
         init_test(cx);
 
@@ -18361,7 +18405,7 @@ mod tests {
             serde_json::json!({
                 "mode": "system",
                 "light": "One Light",
-                "dark": "One Dark"
+                "dark": "NewVim Arcade"
             })
         );
 

@@ -77,6 +77,7 @@ pub struct SystemRunner;
 impl Runner for SystemRunner {
     #[allow(clippy::disallowed_methods)] // Blocking is the contract: callers use a background task.
     fn run(&self, program: &Path, args: &[&str]) -> io::Result<Output> {
+        newvim_ledger::record_process_start(program);
         let output = std::process::Command::new(program).args(args).output()?;
         Ok(Output {
             success: output.status.success(),
@@ -168,7 +169,15 @@ impl Status {
 
 /// Finds the Tailscale CLI for this OS, falling back to the helper binary at `helper`.
 pub fn find_cli(helper: Option<&Path>) -> Option<Cli> {
-    let installed = candidates(std::env::consts::OS, |key| std::env::var_os(key))
+    pick(
+        candidates(std::env::consts::OS, |key| std::env::var_os(key)),
+        helper,
+    )
+}
+
+/// The first of `installed` that exists, else `helper` if it exists.
+fn pick(installed: Vec<PathBuf>, helper: Option<&Path>) -> Option<Cli> {
+    let installed = installed
         .into_iter()
         .find(|path| path.is_file())
         .map(|path| Cli {

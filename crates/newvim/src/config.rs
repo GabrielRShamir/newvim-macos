@@ -326,3 +326,125 @@ pub fn open_read_only(
     })
     .detach_and_log_err(cx);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use theme::Appearance;
+    use theme_settings::{ThemeAppearanceMode, ThemeSettings};
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new(label: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "newvim-config-test-{label}-{}",
+                uuid::Uuid::new_v4()
+            ));
+            std::fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[gpui::test]
+    fn existing_settings_with_one_dark_survive_startup_unchanged(cx: &mut App) {
+        let dir = TempDir::new("existing-settings");
+        let settings_path = dir.path().join("settings.json");
+        let existing_content = concat!(
+            "// Existing dev-build settings\n",
+            "{\n",
+            "  \"base_keymap\": \"Emacs\",\n",
+            "  \"vim_mode\": true,\n",
+            "  \"buffer_font_size\": 14,\n",
+            "  // Keep the saved dark theme choice\n",
+            "  \"theme\": {\n",
+            "    \"mode\": \"system\",\n",
+            "    \"light\": \"One Light\",\n",
+            "    \"dark\": \"One Dark\",\n",
+            "  },\n",
+            "}\n",
+        );
+        std::fs::write(&settings_path, existing_content).expect("write existing settings");
+
+        create_if_missing(&settings_path, &settings::initial_user_settings_content());
+
+        let on_disk = std::fs::read(&settings_path).expect("read settings.json after startup");
+        assert_eq!(
+            on_disk,
+            existing_content.as_bytes(),
+            "first-launch file creation must not overwrite an existing settings.json"
+        );
+
+        let loaded_text =
+            std::fs::read_to_string(&settings_path).expect("read settings.json as UTF-8");
+        let mut store = SettingsStore::new(cx, &settings::default_settings());
+        store
+            .set_user_settings(&loaded_text, cx)
+            .expect("existing settings.json should parse cleanly");
+
+        assert_eq!(*store.get::<BaseKeymap>(None), BaseKeymap::Emacs);
+
+        let theme_settings = store.get::<ThemeSettings>(None);
+        assert_eq!(
+            theme_settings.theme.mode(),
+            Some(ThemeAppearanceMode::System)
+        );
+        assert_eq!(
+            theme_settings.theme.name(Appearance::Dark).0.as_ref(),
+            "One Dark"
+        );
+        assert_eq!(
+            theme_settings.theme.name(Appearance::Light).0.as_ref(),
+            "One Light"
+        );
+    }
+
+    #[gpui::test]
+    fn missing_settings_creates_template_with_newvim_arcade_dark_theme(cx: &mut App) {
+        let dir = TempDir::new("missing-settings");
+        let settings_path = dir.path().join("nested").join("settings.json");
+        assert!(!settings_path.exists());
+
+        let initial_content = settings::initial_user_settings_content();
+        create_if_missing(&settings_path, &initial_content);
+
+        let on_disk = std::fs::read(&settings_path).expect("read created settings.json");
+        assert_eq!(
+            on_disk,
+            initial_content.as_bytes(),
+            "first-launch file creation should write the initial user settings template"
+        );
+
+        let loaded_text =
+            std::fs::read_to_string(&settings_path).expect("read created settings.json as UTF-8");
+        let mut store = SettingsStore::new(cx, &settings::default_settings());
+        store
+            .set_user_settings(&loaded_text, cx)
+            .expect("created settings.json should parse cleanly");
+
+        let theme_settings = store.get::<ThemeSettings>(None);
+        assert_eq!(
+            theme_settings.theme.mode(),
+            Some(ThemeAppearanceMode::System)
+        );
+        assert_eq!(
+            theme_settings.theme.name(Appearance::Dark).0.as_ref(),
+            "NewVim Arcade"
+        );
+        assert_eq!(
+            theme_settings.theme.name(Appearance::Light).0.as_ref(),
+            "NewVim Arcade Light"
+        );
+    }
+}

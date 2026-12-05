@@ -407,6 +407,23 @@ impl TestAppContext {
         self.test_platform.read_from_clipboard()
     }
 
+    /// Simulates the user turning the system's Reduce Motion setting on or off.
+    pub fn simulate_system_reduce_motion(&self, reduce_motion: bool) {
+        self.test_platform.reduce_motion.set(reduce_motion);
+        let callback = self
+            .test_platform
+            .reduce_motion_callback
+            .borrow_mut()
+            .take();
+        if let Some(mut callback) = callback {
+            callback();
+            self.test_platform
+                .reduce_motion_callback
+                .borrow_mut()
+                .get_or_insert(callback);
+        }
+    }
+
     /// Simulates choosing a File in the platform's "Open" dialog.
     pub fn simulate_new_path_selection(
         &self,

@@ -1,12 +1,22 @@
 #!/usr/bin/env bash
 # Builds target/release/bundle/NewVim.app (pre-alpha, ad-hoc signed, not notarized).
-# Usage: scripts/bundle_mac.sh [--skip-build]
+# Usage: scripts/bundle_mac.sh [--skip-build] [--with-tailscale]
+#   --with-tailscale  also bundle the newvim-tsnet helper (ADR 0005, D029); needs Go.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-[[ "${1:-}" == "--skip-build" ]] || cargo build --release --locked -p newvim
+skip_build="" with_tailscale=""
+for arg in "$@"; do
+  case "$arg" in
+    --skip-build) skip_build=1 ;;
+    --with-tailscale) with_tailscale=1 ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+[[ -n "$skip_build" ]] || cargo build --release --locked -p newvim
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/newvim/Cargo.toml | head -1)"
 app="$root/target/release/bundle/NewVim.app"
@@ -15,6 +25,11 @@ rm -rf "$app" "$work"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$work/AppIcon.icon/Assets"
 
 cp target/release/newvim "$app/Contents/MacOS/newvim"
+if [[ -n "$with_tailscale" ]]; then
+  # The app looks for the helper beside its own executable.
+  scripts/build_tsnet_helper.sh
+  cp "target/helpers/$(go env GOOS)-$(go env GOARCH)/newvim-tsnet" "$app/Contents/MacOS/newvim-tsnet"
+fi
 
 # Light (Cream) and dark (Graphite) icon via an Icon Composer .icon, compiled by actool.
 # The brand PNGs carry their own plate inside a 100px transparent margin; crop it so the
@@ -59,6 +74,14 @@ cat > "$app/Contents/Info.plist" <<EOF
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
   <key>NSHighResolutionCapable</key><true/>
+
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>NewVim settings link</string>
+      <key>CFBundleURLSchemes</key><array><string>newvim</string></array>
+    </dict>
+  </array>
 
   <key>CFBundleDocumentTypes</key>
   <array>

@@ -334,7 +334,7 @@ pub enum ThemeSelection {
 }
 
 pub const DEFAULT_LIGHT_THEME: &'static str = "One Light";
-pub const DEFAULT_DARK_THEME: &'static str = "One Dark";
+pub const DEFAULT_DARK_THEME: &'static str = "NewVim Arcade";
 
 impl Default for ThemeSelection {
     fn default() -> Self {
@@ -1157,6 +1157,45 @@ pub struct ThemeColorsContent {
     /// Foreground color for Vim Helix Select mode indicator.
     #[serde(rename = "vim.helix_select.foreground")]
     pub vim_helix_select_foreground: Option<ThemeColor>,
+    /// Backdrop behind NewVim's start page and Settings panels.
+    #[serde(rename = "newvim.desk.background")]
+    pub newvim_desk_background: Option<ThemeColor>,
+    /// Sunken wells such as the Settings command line and file pane.
+    #[serde(rename = "newvim.well.background")]
+    pub newvim_well_background: Option<ThemeColor>,
+    /// Fill of a module cartridge in the Settings rack.
+    #[serde(rename = "newvim.cartridge.background")]
+    pub newvim_cartridge_background: Option<ThemeColor>,
+    /// Edge of a module cartridge in the Settings rack.
+    #[serde(rename = "newvim.cartridge.border")]
+    pub newvim_cartridge_border: Option<ThemeColor>,
+    /// Pixel-font headings (PixelText).
+    #[serde(rename = "newvim.title.foreground")]
+    pub newvim_title_foreground: Option<ThemeColor>,
+    /// Keyboard shortcut chips (KeyChip).
+    #[serde(rename = "newvim.key_chip.background")]
+    pub newvim_key_chip_background: Option<ThemeColor>,
+    /// Label inside a keyboard shortcut chip.
+    #[serde(rename = "newvim.key_chip.foreground")]
+    pub newvim_key_chip_foreground: Option<ThemeColor>,
+    /// Edge of a keyboard shortcut chip.
+    #[serde(rename = "newvim.key_chip.border")]
+    pub newvim_key_chip_border: Option<ThemeColor>,
+    /// Scanline sweep stripes; keep it translucent.
+    #[serde(rename = "newvim.scanline")]
+    pub newvim_scanline: Option<ThemeColor>,
+    /// Console start page bezel around the screen.
+    #[serde(rename = "newvim.bezel.background")]
+    pub newvim_bezel_background: Option<ThemeColor>,
+    /// Text printed on the Console bezel.
+    #[serde(rename = "newvim.bezel.foreground")]
+    pub newvim_bezel_foreground: Option<ThemeColor>,
+    /// Console start page screen.
+    #[serde(rename = "newvim.crt.background")]
+    pub newvim_crt_background: Option<ThemeColor>,
+    /// Highlight for lines a setting change just wrote.
+    #[serde(rename = "newvim.changed_line.background")]
+    pub newvim_changed_line_background: Option<ThemeColor>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema, MergeFrom, PartialEq)]

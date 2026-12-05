@@ -35,7 +35,8 @@ use objc2_app_kit::{
     NSAppearanceNameVibrantLight, NSApplication, NSApplicationActivationPolicy,
     NSApplicationOcclusionState, NSControlStateValueOn, NSCursor, NSDocumentController,
     NSEventModifierFlags, NSMenu, NSMenuItem, NSModalResponse, NSModalResponseOK, NSOpenPanel,
-    NSSavePanel, NSScroller, NSScrollerStyle, NSWorkspace, NSWorkspaceDidWakeNotification,
+    NSSavePanel, NSScroller, NSScrollerStyle, NSWorkspace,
+    NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification, NSWorkspaceDidWakeNotification,
     NSWorkspaceWillSleepNotification,
 };
 use objc2_foundation::{
@@ -151,6 +152,12 @@ unsafe fn build_classes() {
             );
 
             decl.add_method(
+                sel!(onAccessibilityDisplayOptionsChange:),
+                on_accessibility_display_options_change
+                    as extern "C-unwind" fn(_, Sel, *mut AnyObject),
+            );
+
+            decl.add_method(
                 sel!(onSystemSleep:),
                 on_system_sleep as extern "C-unwind" fn(_, Sel, *mut AnyObject),
             );
@@ -181,6 +188,7 @@ pub(crate) struct MacPlatformState {
     thermal_observer: Option<ProcessInfoObserver>,
     power_mode_observer: Option<ProcessInfoObserver>,
     on_displays_changed: Option<Box<dyn FnMut()>>,
+    on_reduce_motion_change: Option<Box<dyn FnMut()>>,
     on_system_sleep: Option<Box<dyn FnMut()>>,
     on_system_wake: Option<Box<dyn FnMut()>>,
     system_power_observers_registered: bool,
@@ -259,6 +267,7 @@ impl MacPlatform {
             thermal_observer: None,
             power_mode_observer: None,
             on_displays_changed: None,
+            on_reduce_motion_change: None,
             on_system_sleep: None,
             on_system_wake: None,
             system_power_observers_registered: false,
@@ -1247,6 +1256,14 @@ impl Platform for MacPlatform {
         NSScroller::preferredScrollerStyle(self.1) == NSScrollerStyle::Overlay
     }
 
+    fn should_reduce_motion(&self) -> bool {
+        NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+    }
+
+    fn on_reduce_motion_change(&self, callback: Box<dyn FnMut()>) {
+        self.0.lock().on_reduce_motion_change = Some(callback);
+    }
+
     fn read_from_clipboard(&self) -> Option<ClipboardItem> {
         let state = self.0.lock();
         state.general_pasteboard.as_ref()?.read()
@@ -1379,6 +1396,16 @@ extern "C-unwind" fn did_finish_launching(this: &AnyObject, _: Sel, _: *mut AnyO
             name: ns_string("NSApplicationDidChangeScreenParametersNotification"),
             object: ptr::null_mut::<AnyObject>()
         ];
+        // Posted when the user changes Reduce Motion and other display options.
+        NSWorkspace::sharedWorkspace()
+            .notificationCenter()
+            .addObserver_selector_name_object(
+                this,
+                sel!(onAccessibilityDisplayOptionsChange:),
+                Some(NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification),
+                None,
+            );
+
         let platform = get_mac_platform(this);
         let callback = {
             let mut state = platform.0.lock();
@@ -1481,6 +1508,34 @@ extern "C-unwind" fn on_screen_parameters_change(this: &AnyObject, _: Sel, _: *m
                 .0
                 .lock()
                 .on_displays_changed
+                .get_or_insert(callback);
+        }
+    }
+}
+
+extern "C-unwind" fn on_accessibility_display_options_change(
+    this: &AnyObject,
+    _: Sel,
+    _: *mut AnyObject,
+) {
+    // Deferred like on_screen_parameters_change: the App may already be borrowed.
+    // SAFETY: this is the registered app delegate carrying MAC_PLATFORM_IVAR.
+    let platform = unsafe { get_mac_platform(this) };
+    let platform_ptr = platform as *const MacPlatform as *mut c_void;
+    // SAFETY: platform lives for the process lifetime while callbacks are registered.
+    unsafe {
+        DispatchQueue::main().exec_async_f(platform_ptr, on_reduce_motion_change);
+    }
+
+    extern "C" fn on_reduce_motion_change(context: *mut c_void) {
+        let platform = unsafe { &*(context as *const MacPlatform) };
+        let callback = platform.0.lock().on_reduce_motion_change.take();
+        if let Some(mut callback) = callback {
+            callback();
+            platform
+                .0
+                .lock()
+                .on_reduce_motion_change
                 .get_or_insert(callback);
         }
     }

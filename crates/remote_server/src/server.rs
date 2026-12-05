@@ -204,6 +204,7 @@ fn script_candidates(program: &str, path: Option<&OsStr>) -> Vec<PathBuf> {
 #[cfg(unix)]
 const DEFAULT_PATH: &str = "/usr/local/bin:/bin:/usr/bin";
 
+#[allow(clippy::disallowed_methods)] // Builds a command for exec(), which replaces this remote process instead of starting one.
 #[cfg(unix)]
 fn exec_command(
     descriptor: &RemoteCommand,
@@ -1169,7 +1170,9 @@ fn cleanup_old_binaries() -> Result<()> {
 fn is_new_version(version: &str) -> bool {
     let version = version.strip_suffix(".exe").unwrap_or(version);
     match *RELEASE_CHANNEL {
-        ReleaseChannel::Dev | ReleaseChannel::Nightly => version == VERSION.as_str(),
+        ReleaseChannel::Dev | ReleaseChannel::PreAlpha | ReleaseChannel::Nightly => {
+            version == VERSION.as_str()
+        }
         _ => semver::Version::from_str(version)
             .ok()
             .zip(semver::Version::from_str(APP_VERSION).ok())

@@ -8,7 +8,7 @@
   // - "dark": Use the theme indicated by the "dark" field
   "theme": {
     "mode": "system",
-    "light": "One Light",
+    "light": "NewVim Arcade Light",
     "dark": "NewVim Arcade",
   },
   "icon_theme": "NewVim (Default)",
@@ -316,12 +316,14 @@
   // Whether to reduce non-essential motion in the UI, such as loading
   // spinners and pulsating labels, by rendering them in a static state.
   //
-  // May take 2 values:
-  // 1. Always reduce motion:
+  // May take 3 values:
+  // 1. Follow the system (macOS: Accessibility > Display > Reduce motion):
+  //    "system"
+  // 2. Always reduce motion:
   //    "on"
-  // 2. Never reduce motion:
+  // 3. Never reduce motion:
   //    "off"
-  "reduce_motion": "off",
+  "reduce_motion": "system",
   // Determines whether the focused panel follows the mouse location.
   "focus_follows_mouse": {
     "enabled": false,
@@ -1859,7 +1861,7 @@
     // Set the terminal's font fallbacks. If this option is not included,
     // the terminal will default to matching the buffer's font fallbacks.
     // This will be merged with the platform's default font fallbacks
-    // "font_fallbacks": ["FiraCode Nerd Fonts"],
+    "font_fallbacks": ["JetBrainsMonoNL Nerd Font", "JetBrainsMono Nerd Font", "Symbols Nerd Font Mono"],
     // The weight of the editor font in standard CSS units from 100 to 900.
     "font_weight": 400,
     // Sets the maximum number of lines in the terminal's scrollback buffer.
@@ -2498,6 +2500,11 @@
   // Settings overrides to use when using NewVim Stable.
   // Mostly useful for developers who are managing multiple instances of NewVim.
   "stable": {
+    // "theme": "Andromeda"
+  },
+  // Settings overrides to use when using NewVim Pre-Alpha.
+  // Mostly useful for developers who are managing multiple instances of NewVim.
+  "pre-alpha": {
     // "theme": "Andromeda"
   },
   // Settings overrides to use when using NewVim Dev.

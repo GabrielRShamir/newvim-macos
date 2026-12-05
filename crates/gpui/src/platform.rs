@@ -628,6 +628,15 @@ pub trait Platform: 'static {
 
     fn should_auto_hide_scrollbars(&self) -> bool;
 
+    /// Whether the user asked the system to reduce motion
+    /// (macOS: Accessibility > Display > Reduce motion).
+    fn should_reduce_motion(&self) -> bool {
+        false
+    }
+
+    /// Called when [`Platform::should_reduce_motion`] may have changed.
+    fn on_reduce_motion_change(&self, _callback: Box<dyn FnMut()>) {}
+
     fn read_from_clipboard(&self) -> Option<ClipboardItem>;
     fn write_to_clipboard(&self, item: ClipboardItem);
 

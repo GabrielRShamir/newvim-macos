@@ -20,6 +20,7 @@ test-support = ["rand", "util_macros", "path/test-support", "dep:tempfile"]
 debug-embed = ["rust-embed/debug-embed"]
 
 [dependencies]
+newvim_ledger.workspace = true
 anyhow.workspace = true
 collections.workspace = true
 dunce.workspace = true

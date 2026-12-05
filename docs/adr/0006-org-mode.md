@@ -48,14 +48,15 @@ change and applies the answer to the editor. It applies to files by extension: `
   `crates/grammars/src/org`. TODO keywords are colored by a query predicate
   (`TODO`, `NEXT`, `WAITING` open; `DONE`, `CANCELLED` closed). Source blocks inject their
   language.
-- **Agenda** is a tab, not a dock panel. It reads every `.org` file in the open folders
-  from disk when opened or refreshed and lists deadlines, scheduled items and undated
+- **Agenda** is a tab, not a dock panel, opened in a split to the right of the editor
+  (decision D043; research in `docs/research/org-agenda-placement.md`). It reads every
+  `.org` file in the open folders from disk when opened, and again whenever one changes
+  on disk, and lists deadlines, scheduled items and undated
   open TODOs, soonest first, grouped by day ("Today", "Tomorrow", a date, "overdue",
-  "No date"). A click goes to the heading. "Today" is the machine's local date.
+  "No date"). A click opens the heading in the editor beside it. "Today" is the machine's local date.
 
 Known limits, each marked `// shortcut:` in the code: detection is by file extension, so
-an untitled buffer is not Org; the agenda does not see unsaved edits and does not refresh
-by itself; `id:` and `#custom-id` links are not followed; custom TODO keywords
+an untitled buffer is not Org; the agenda does not see unsaved edits; `id:` and `#custom-id` links are not followed; custom TODO keywords
 (`#+TODO:`) work in commands but are not highlighted, and the other way round `NEXT`,
 `WAITING` and `CANCELLED` are colored but only `TODO` and `DONE` are keywords for the
 commands and the agenda until a `#+TODO:` line declares them; timestamps in prose are not
@@ -68,6 +69,4 @@ than skipping properties are out of scope.
 
 ## Open questions
 
-Should the agenda become a dock panel that stays open beside the editor? Should Org
-bindings in Vim normal mode follow evil-org (`>>`, `<<`, `za`)? Today Vim users get the
-same keys as everyone else.
+None. The agenda opens in a side split (D043). Vim bindings follow evil-org (D030).

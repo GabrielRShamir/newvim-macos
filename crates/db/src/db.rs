@@ -172,7 +172,12 @@ pub trait DbScope {
 
 impl DbScope for ReleaseChannel {
     fn scope_name(&self) -> &str {
-        self.dev_name()
+        match self {
+            // Pre-alpha builds share the existing `0-dev` workspace database so users
+            // upgrading from `dev` builds keep their saved workspaces.
+            ReleaseChannel::PreAlpha => ReleaseChannel::Dev.dev_name(),
+            _ => self.dev_name(),
+        }
     }
 }
 
@@ -492,5 +497,63 @@ mod tests {
         for guard in guards.into_iter() {
             assert!(guard.join().is_ok());
         }
+    }
+
+    #[test]
+    fn pre_alpha_reuses_existing_dev_workspace_database() {
+        enum SavedWorkspaces {}
+
+        impl Domain for SavedWorkspaces {
+            const NAME: &str = "saved_workspaces_test";
+            const MIGRATIONS: &[&str] =
+                &[sql!(CREATE TABLE workspaces(id INTEGER PRIMARY KEY, path TEXT NOT NULL);)];
+        }
+
+        let tempdir = tempfile::Builder::new()
+            .prefix("PreAlphaDbScopeTest")
+            .tempdir()
+            .unwrap();
+
+        let dev_path = crate::db_path(tempdir.path(), ReleaseChannel::Dev);
+        let pre_alpha_path = crate::db_path(tempdir.path(), ReleaseChannel::PreAlpha);
+        assert_eq!(pre_alpha_path, dev_path);
+        assert!(dev_path.ends_with(std::path::Path::new("0-dev").join("db.sqlite")));
+        assert_ne!(
+            crate::db_path(tempdir.path(), ReleaseChannel::Preview),
+            dev_path
+        );
+        assert_ne!(
+            crate::db_path(tempdir.path(), ReleaseChannel::Nightly),
+            dev_path
+        );
+        assert_ne!(
+            crate::db_path(tempdir.path(), ReleaseChannel::Stable),
+            dev_path
+        );
+
+        {
+            let dev_db = gpui::block_on(open_db::<SavedWorkspaces>(
+                tempdir.path(),
+                ReleaseChannel::Dev,
+            ));
+            assert!(dev_db.persistent());
+            gpui::block_on(dev_db.write(|conn| {
+                conn.exec("INSERT INTO workspaces(path) VALUES ('/projects/newvim')")?()?;
+                anyhow::Ok(())
+            }))
+            .unwrap();
+        }
+
+        let pre_alpha_db = gpui::block_on(open_db::<SavedWorkspaces>(
+            tempdir.path(),
+            ReleaseChannel::PreAlpha,
+        ));
+        assert!(pre_alpha_db.persistent());
+        let saved: Option<String> = pre_alpha_db
+            .select_row("SELECT path FROM workspaces WHERE id = 1")
+            .unwrap()()
+        .unwrap();
+        assert_eq!(saved.as_deref(), Some("/projects/newvim"));
+        assert!(!tempdir.path().join("0-pre-alpha").exists());
     }
 }

@@ -13,7 +13,7 @@ That gives one rule for every surface: **brand colour is a signal, never a fill.
 1. **Keyboard first, mouse welcome.** Every action is reachable from the command palette with its binding shown beside it. Hover states exist, but nothing is hover-only.
 2. **Mode is always visible.** The Vim mode pill in the status bar is the most saturated thing on screen. Changing mode changes its colour, not the layout.
 3. **One accent per meaning.** A colour carries one job across the whole app (see [Semantic colour](#semantic-colour)). The gutter, the status bar and the file tree agree on what amber, green and crimson mean.
-4. **Calm by default, loud on purpose.** Retro flavour such as the pixel logo, chunky mode pills and the bevelled welcome art appears in the welcome screen, About, empty states and mode pills. It never appears behind code.
+4. **Calm by default, loud on purpose.** Retro flavour such as pixel headings, chunky mode pills, scanlines and the logo appears on the start page, Settings, About, empty states and mode pills. It never appears behind code.
 5. **Native macOS manners.** Real traffic lights, system menus, standard shortcuts (⌘, for Settings, ⌘⇧P for the palette) and the system font-smoothing defaults. NewVim should not feel like a web app.
 6. **Accessible contrast is a test, not a hope.** `scripts/gen_newvim_theme.py` fails if body text or any syntax colour drops below WCAG 4.5:1 on the editor background, or dim UI text below 3:1.
 7. **Themes are data.** Every colour is a theme key, so user themes and extensions restyle everything. NewVim adds no hard-coded colours.
@@ -32,20 +32,23 @@ These are sampled from the three logo drafts and then lifted where needed so the
 | `border` / `border_variant` | `#2f2832` / `#231e26` | Dividers |
 | `text` / `text_muted` / `text_dim` | `#e2e2e8` / `#a3a1ad` / `#6f6c7a` | Text hierarchy |
 | `editor_fg` | `#cfcfd8` | Code default |
-| **`amber`** | `#fcb43c` | Primary accent: cursor, focus, active line number, Normal mode, functions |
+| **`amber`** | `#fcb43c` | Primary accent: cursor, selection, active line number, Normal mode, functions |
 | `gold` | `#fcd848` | Numbers and constants, warnings, search matches |
 | **`crimson`** | `#e0485e` | Keywords, errors, deletions. `crimson_deep` `#a81830` is used as a fill only, for Visual mode |
 | **`green`** | `#5fd16a` | Strings, success, additions. `vim_green` `#007818` (the logo's shadow green; the face green `#009024` fails contrast with white text) is used as a fill only, for Insert mode |
 | `cyan` | `#6cc4d8` | Types, info, links: the one cool colour, for balance |
 | `violet` | `#b48cf0` | `self` and special variables, used sparingly |
 
-The **source of truth** is the `T` dict in `scripts/gen_newvim_theme.py`. Change a token there and re-run the script, which writes `assets/themes/newvim/newvim.json`. Do not hand-edit the JSON.
+The **source of truth** is the `DARK` and `LIGHT` dicts in `scripts/gen_newvim_theme.py`. Change a token there and re-run the script, which writes `assets/themes/newvim/newvim.json`. Do not hand-edit the JSON. The script refuses to write if any text, pill, chip or focus ring fails its contrast check in either theme.
+
+**NewVim Arcade Light** is a true light theme (decision D037) and the default light theme. It darkens amber, gold and the syntax colours until they read as text on white, and keeps the bright logo amber (`amber_fill`, `gold_fill`) for fills: selection, mode pills, matches.
 
 ### Semantic colour
 
 | Meaning | Colour |
 |---|---|
-| You are here: cursor, focus, selection, current line, active tab | amber |
+| You are here: cursor, selection, current line, active tab | amber |
+| Keyboard focus ring | the text colour at 70%, so it never looks like the amber selection beside it |
 | Added, success, Insert mode | green |
 | Removed, error, Visual mode | crimson |
 | Changed, warning, matches | gold / amber |
@@ -69,13 +72,33 @@ These ship as theme data. `crates/vim`'s `ModeIndicator` (vendored on feat/modul
 
 - UI: IBM Plex Sans (bundled as `.ZedSans`) at 13–14 px. Use SemiBold for the active tab and headings only.
 - Code: Lilex (bundled as `.ZedMono`), the buffer default. Ligatures stay on.
-- Retro display type is for brand art only (welcome, About, the app icon). Never render it as live UI text.
+- Pixel type: **Silkscreen** (bundled in `assets/fonts/silkscreen`, SIL Open Font License, never downloaded). Allowed in live UI for headings on the start page, Settings and About, and only at **16, 24 or 32 px**: it is drawn on an 8 px grid and smears at other sizes. `newvim_arcade::PixelText` takes a `PixelSize` enum, so no other size can be asked for. Never for body text, code, or anything under 16 px.
+- Small labels (key chips, mode pills, counters): IBM Plex Sans caps at 11–12 px (`newvim_arcade::KeyChip`, `ModePill`).
+
+### NewVim screen colours
+
+The start page, Settings and Console draw only from theme keys, so they follow both NewVim themes and any user theme. A theme that leaves a key out gets the nearest standard key (`crates/theme_settings/src/schema.rs`).
+
+| Key | Used for | Falls back to |
+|---|---|---|
+| `newvim.desk.background` | Backdrop behind the panels | `background` |
+| `newvim.well.background` | Sunken wells: command line, file pane | `editor.background` |
+| `newvim.cartridge.background` / `.border` | Module cartridges in the Settings rack | `element.background` / `border` |
+| `newvim.title.foreground` | Pixel headings | `text.accent` |
+| `newvim.key_chip.background` / `.foreground` / `.border` | Shortcut chips | `element.background` / `text.muted` / `border.variant` |
+| `newvim.scanline` | Scanline sweep stripes (translucent) | `text.accent` at 30% |
+| `newvim.bezel.background` / `.foreground` | Console bezel | `surface.background` / `text` |
+| `newvim.crt.background` | Console screen | `editor.background` |
+| `newvim.changed_line.background` | Lines a settings change just wrote | `editor.document_highlight.write_background` |
+
+Run the **Show Arcade Swatches** command (`newvim::ShowArcadeSwatches`) to see every piece and key in the current theme.
 
 ## Motion
 
 - 120 ms ease-out for popovers and the palette. Mode changes are instant, because Vim users read mode at keystroke speed.
 - Cursor blink is on and the blink is not animated, to stay true to the terminal.
 - No decorative motion inside the editor pane.
+- Scanline sweeps (`newvim_arcade::Scanline`) step in 14 jumps over 850 ms, once per event. Under Reduce Motion they do not run at all.
 
 ## Brand surfaces
 
@@ -98,7 +121,7 @@ What already exists, how to ship each piece, and who owns the files. Other threa
 |---|---|---|---|
 | NewVim Arcade theme | Every `*.json` under `assets/themes/` is auto-loaded (`theme_settings::load_bundled_themes`) | **Done on this branch** | `assets/themes/newvim/`, generator in `scripts/`, loader test in `crates/theme_settings/tests/newvim_theme.rs`. All new files. |
 | Make it the default | `"theme": { "dark": "NewVim Arcade" }` in `assets/settings/default.json` | Hand off | `default.json` is edited on several branches. Change it at integration time. |
-| Light variant | Second entry in the same family | Next | Generator only |
+| Light variant | Second entry in the same family | **Done:** NewVim Arcade Light, the default light theme | Generator only |
 | Mode pill colours | `vim.<mode>.background` / `.foreground` theme keys, read by `crates/vim/src/mode_indicator.rs` | **Done (data only)** | Theme JSON only. Visible once feat/modular-roadmap (which carries `crates/vim`) merges and the theme is selected. |
 | App icon + `.app` | `[package.metadata.bundle]` in `crates/newvim/Cargo.toml` pointing at `docs/design/brand/AppIcon.icns` | Icon **done**, bundle not started | `crates/newvim/Cargo.toml` is hot, so the bundle metadata is added at integration. |
 | Workspace launcher | Empty-pane hook `workspace::LaunchpadPage` | Available. About art is a separate surface | `crates/newvim/src/home.rs` |
@@ -134,4 +157,4 @@ The design work lands in this order. Each step names who runs it, so this thread
 
 1. Should the default dark theme be NewVim Arcade, or should One Dark stay the default and Arcade be opt-in?
 2. ~~Which logo is canonical?~~ Decided Dec 2: pixel art only. The monogram is the app icon, the wordmark is brand artwork, and the stacked logo is reserved for About.
-3. Should the light theme be a true light theme, or a "paper" variant that keeps the amber cursor? Parked until the core ideas are settled.
+3. ~~Should the light theme be a true light theme, or a "paper" variant?~~ Decided Dec 4 (D037): a true light theme.

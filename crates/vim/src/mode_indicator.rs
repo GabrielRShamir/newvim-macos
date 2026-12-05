@@ -11,6 +11,8 @@ pub struct ModeIndicator {
     vim: Option<WeakEntity<Vim>>,
     pending_keys: Option<String>,
     vim_subscription: Option<Subscription>,
+    /// The active screen is not a text editor (start page, Settings); its own pill shows.
+    screen_has_own_pill: bool,
 }
 
 impl ModeIndicator {
@@ -49,6 +51,7 @@ impl ModeIndicator {
             vim: None,
             pending_keys: None,
             vim_subscription: None,
+            screen_has_own_pill: false,
         }
     }
 
@@ -90,7 +93,7 @@ impl ModeIndicator {
 impl Render for ModeIndicator {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let vim = self.vim();
-        let Some(vim) = vim else {
+        let Some(vim) = vim.filter(|_| !self.screen_has_own_pill) else {
             return div().hidden().into_any_element();
         };
 
@@ -183,10 +186,13 @@ impl Render for ModeIndicator {
 impl StatusItemView for ModeIndicator {
     fn set_active_pane_item(
         &mut self,
-        _active_pane_item: Option<&dyn ItemHandle>,
+        active_pane_item: Option<&dyn ItemHandle>,
         _window: &mut Window,
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) {
+        self.screen_has_own_pill =
+            active_pane_item.is_none_or(|item| item.mode_pill_label(cx).is_some());
+        cx.notify();
     }
 
     fn hide_setting(&self, _: &App) -> Option<HideStatusItem> {

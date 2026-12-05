@@ -4,3 +4,4 @@
 .omx/
 node_modules/
 .turbo/
+__pycache__/

@@ -22,7 +22,7 @@
   "buffer_font_size": 15,
   "theme": {
     "mode": "system",
-    "light": "One Light",
+    "light": "NewVim Arcade Light",
     "dark": "NewVim Arcade",
   },
 }

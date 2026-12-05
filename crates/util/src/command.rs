@@ -111,18 +111,38 @@ impl Command {
     }
 
     pub fn spawn(&mut self) -> std::io::Result<Child> {
+        newvim_ledger::record_process_start(self.0.get_program());
         self.0.spawn()
     }
 
     pub async fn output(&mut self) -> std::io::Result<std::process::Output> {
+        newvim_ledger::record_process_start(self.0.get_program());
         self.0.output().await
     }
 
     pub async fn status(&mut self) -> std::io::Result<std::process::ExitStatus> {
+        newvim_ledger::record_process_start(self.0.get_program());
         self.0.status().await
     }
 
     pub fn get_program(&self) -> &OsStr {
         self.0.get_program()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn started_processes_are_counted_in_the_ledger() {
+        let count = || {
+            newvim_ledger::processes_started()
+                .into_iter()
+                .find(|(program, _)| program == "true")
+                .map_or(0, |(_, count)| count)
+        };
+        let before = count();
+        let status = smol::block_on(super::new_command("/usr/bin/true").status()).unwrap();
+        assert!(status.success());
+        assert!(count() > before);
     }
 }

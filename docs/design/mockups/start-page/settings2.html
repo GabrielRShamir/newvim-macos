@@ -1,0 +1,1464 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NewVim Settings</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Same tokens as the start page (native.html). Every colour is a theme key. */
+:root {
+  --desk: #1b1a1f;
+  --bg: #0c0b0e;
+  --well: #09080b;
+  --raise: #151318;
+  --raise-2: #1d1a21;
+  --line: #24212a;
+  --fg: #e4e1ea;
+  --silver: #c9c6d0;
+  --dim: #938f9c;
+  --faint: #827e8b;
+  --ghost: #3a3641;
+  --amber: #fcb43c;
+  --amber-ink: #1a1206;
+  --amber-drop: #7a1f2d;
+  --crimson: #e0485e;
+  --crimson-ink: #1c0509;
+  --green: #5fd16a;
+  --green-ink: #07170a;
+  --cart: #2e2a35;
+  --syn-key: #c9c6d0;
+  --syn-str: #8fd99a;
+  --syn-num: #fcb43c;
+  --syn-com: #827e8b;
+  --pixel: "Silkscreen", ui-monospace, monospace;
+  --sans: "IBM Plex Sans", -apple-system, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", monospace;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--desk); color: var(--fg);
+  font: 400 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased;
+  display: flex; flex-direction: column;
+}
+::selection { background: var(--amber); color: var(--amber-ink); }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 8px; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: default; text-align: left; }
+input { font: inherit; color: inherit; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--raise-2); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: var(--mono); }
+
+/* ---------- mockup switcher (outside the window) ---------- */
+.switcher { display: flex; align-items: center; gap: 12px; padding: 10px 16px 0; font-size: 12px; color: var(--dim); overflow-x: auto; flex: none; }
+.switcher > span { white-space: nowrap; }
+.switcher .note { margin-left: auto; color: var(--faint); }
+.seg { display: flex; gap: 2px; background: #0f0e12; padding: 2px; border-radius: 8px; flex: none; }
+.seg label { position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; }
+.seg label span { display: block; padding: 4px 10px; border-radius: 6px; color: var(--dim); white-space: nowrap; }
+.seg input:checked + span { background: var(--raise-2); color: var(--fg); }
+.seg input:focus-visible + span { outline: 2px solid var(--amber); }
+
+/* ---------- window ---------- */
+.window {
+  flex: 1; min-height: 0; margin: 10px 16px 16px; background: var(--bg); border-radius: 16px;
+  box-shadow: 0 0 0 1px #2c2932, 0 24px 60px -12px rgba(0,0,0,.7), 0 2px 6px rgba(0,0,0,.5);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.titlebar { height: 44px; flex: none; display: flex; align-items: center; gap: 14px; padding: 0 14px 0 16px; user-select: none; }
+.lights { display: flex; gap: 8px; }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57; display: block; }
+.lights i:nth-child(2) { background: #febc2e; }
+.lights i:nth-child(3) { background: #28c840; }
+.tb-btn { width: 30px; height: 26px; display: grid; place-items: center; border-radius: 7px; color: var(--dim); }
+.tb-title { font-size: 13px; color: var(--silver); display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
+.tb-title .slash { color: var(--faint); }
+.tb-title b { font-weight: 500; color: var(--fg); }
+
+/* ---------- command line ---------- */
+.cmdbar { flex: none; padding: 2px 16px 12px; position: relative; z-index: 5; }
+.cmd {
+  display: flex; align-items: center; gap: 10px; height: 42px; padding: 0 8px 0 14px; border-radius: 11px;
+  background: var(--well); box-shadow: inset 0 0 0 1px var(--line);
+}
+.cmd:focus-within { box-shadow: inset 0 0 0 1px var(--amber), 0 0 0 3px color-mix(in srgb, var(--amber) 14%, transparent); }
+.cmd .colon { width: 6px; height: 18px; flex: none; shape-rendering: crispEdges; }
+.cmd .colon .a { fill: var(--amber); } .cmd .colon .d { fill: var(--amber-drop); }
+input:focus-visible { outline: none; }
+.cmd input { flex: 1; min-width: 0; background: none; border: 0; font: 400 14px/1 var(--mono); color: var(--fg); caret-color: var(--amber); padding: 10px 0; }
+.cmd input::placeholder { color: var(--faint); }
+.cmd .hints { display: flex; gap: 6px; align-items: center; color: var(--faint); font-size: 12px; white-space: nowrap; }
+.sugg {
+  position: absolute; left: 16px; right: 16px; top: 48px; list-style: none; margin: 0; padding: 6px;
+  background: var(--raise); border-radius: 12px; box-shadow: 0 0 0 1px #2c2932, 0 18px 40px -10px rgba(0,0,0,.8);
+  display: none;
+}
+.sugg.show { display: block; }
+.sugg li { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 7px 10px; border-radius: 8px; font-size: 13px; }
+.sugg li[aria-selected="true"] { background: var(--raise-2); }
+.sugg li[aria-selected="true"] .c { color: var(--amber); }
+.sugg .c { font-family: var(--mono); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sugg .d { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sugg .v { font-family: var(--mono); font-size: 12px; color: var(--faint); white-space: nowrap; }
+.sugg .empty { color: var(--dim); display: block; }
+
+kbd {
+  font: 400 11px/1 var(--pixel); color: var(--silver); letter-spacing: .02em;
+  padding: 5px 6px 4px; border-radius: 5px; background: #0a090c; box-shadow: inset 0 -1px 0 #2a2730, 0 0 0 1px var(--line);
+  white-space: nowrap; display: inline-block;
+}
+
+/* ---------- three columns ---------- */
+.body { flex: 1; min-height: 0; display: grid; grid-template-columns: 268px minmax(0, 1fr) 380px; }
+.rack { overflow: auto; padding: 4px 10px 18px 14px; display: flex; flex-direction: column; }
+.panel { overflow: auto; padding: 10px 36px 40px 28px; min-width: 0; }
+.file { background: var(--well); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+
+h2 { font: 600 13px/1 var(--sans); color: var(--silver); margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+h2 small { font-weight: 400; font-size: 12px; color: var(--faint); }
+
+/* rack */
+.rack h2 { padding: 12px 8px 6px; }
+.rack ul { list-style: none; margin: 0; padding: 0; }
+.slot {
+  display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 0 12px; align-items: center;
+  width: 100%; min-height: 34px; padding: 4px 10px 4px 8px; border-radius: 10px; position: relative; overflow: hidden;
+}
+.slot:hover { background: var(--raise); }
+.slot[aria-current="true"] { background: var(--raise-2); }
+.slot .nm { font-size: 14px; font-weight: 500; color: var(--fg); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot .sm { font-size: 12px; color: var(--dim); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.slot .mb { font: 400 11px/1 var(--pixel); color: var(--amber); white-space: nowrap; }
+.slot.out .nm { color: var(--dim); }
+.slot.out .mb { color: var(--faint); }
+.slot.out .sm { color: var(--faint); }
+.slot.blocked .mb { color: var(--crimson); }
+.rack .sm { display: none; }
+.slot.core { grid-template-columns: 22px minmax(0, 1fr) auto; }
+
+/* the cartridge glyph: sits in its slot when inserted, slides out when ejected */
+.cart { width: 20px; height: 24px; display: block; shape-rendering: crispEdges; transition: transform .35s var(--ease); }
+.cart .b { fill: var(--cart); }
+.cart .l { fill: var(--amber); }
+.cart .k { fill: var(--ghost); }
+.slot.out .cart { transform: translateX(7px); }
+.slot.out .cart .b { fill: var(--raise-2); }
+.slot.out .cart .l { fill: var(--ghost); }
+.slot.blocked .cart .l { fill: var(--crimson); opacity: .6; }
+
+.dia { width: 14px; height: 14px; flex: none; shape-rendering: crispEdges; }
+.dia .o { fill: var(--faint); }
+.on .dia .o, .dia.on .o { fill: var(--green); }
+
+/* scanline sweep, shared by cartridges, devices and the file */
+.sweep { position: absolute; inset: 0; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.sweep::before {
+  content: ""; position: absolute; top: 0; bottom: 0; left: -45%; width: 45%;
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--green) 55%, transparent) 0 2px, transparent 2px 4px);
+  -webkit-mask: linear-gradient(90deg, transparent, #000 70%); mask: linear-gradient(90deg, transparent, #000 70%);
+  opacity: 0;
+}
+.sweeping > .sweep::before { animation: sweep .85s steps(14, end) forwards; }
+.sweep.amber::before { background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--amber) 50%, transparent) 0 2px, transparent 2px 4px); }
+@keyframes sweep { 0% { left: -45%; opacity: 1; } 92% { opacity: 1; } 100% { left: 110%; opacity: 0; } }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* size budget */
+.budget { margin-top: auto; padding: 16px 8px 0; }
+.budget .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.budget .big { font: 700 24px/1 var(--pixel); color: var(--amber); text-shadow: 0 2px 0 var(--amber-drop); }
+.budget .of { font: 400 11px/1 var(--pixel); color: var(--dim); }
+.cells { display: grid; grid-template-columns: repeat(21, 1fr); gap: 2px; margin-top: 10px; }
+.cells i { aspect-ratio: 1; background: var(--raise-2); display: block; }
+.cells i.core { background: var(--ghost); }
+.cells i.mod { background: var(--amber); }
+.cells i.mod.alt { background: color-mix(in srgb, var(--amber) 72%, var(--bg)); }
+.cells i.new { animation: blink .18s steps(2, end) 5; }
+.cells i.ghost { background: transparent; box-shadow: inset 0 0 0 1px var(--crimson); animation: blink .3s steps(2, end) 6; }
+.budget .legend { margin: 8px 0 0; color: var(--dim); font-size: 12px; line-height: 1.5; }
+.budget .legend b { font-weight: 500; color: var(--silver); }
+
+/* ---------- panel ---------- */
+.p-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; align-items: end; padding: 14px 0 22px; }
+.p-head h1 { margin: 0; font: 600 24px/1.15 var(--sans); letter-spacing: -.01em; display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.p-head h1 .mb { font: 700 15px/1 var(--pixel); color: var(--amber); text-shadow: 0 1px 0 var(--amber-drop); letter-spacing: 0; }
+.p-head p { margin: 6px 0 0; color: var(--dim); max-width: 62ch; grid-column: 1; }
+.p-head .acts { grid-row: 1 / span 2; grid-column: 2; display: flex; gap: 8px; align-self: center; }
+.sec { margin-top: 30px; }
+.sec > h2 { margin-bottom: 10px; }
+.sec > .lede { color: var(--dim); margin: -2px 0 12px; max-width: 62ch; font-size: 13px; }
+
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 9px; background: var(--raise-2); color: var(--fg); font-weight: 500; font-size: 13px; white-space: nowrap; }
+.btn:hover { background: #26222b; }
+.btn.primary { background: var(--amber); color: var(--amber-ink); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn.quiet { background: transparent; color: var(--dim); padding: 8px 6px; }
+.btn.quiet:hover { color: var(--fg); }
+.btn[disabled] { opacity: .45; }
+.btn kbd { padding: 4px 5px 3px; font-size: 10px; }
+.btn.primary kbd { background: color-mix(in srgb, var(--amber-ink) 85%, var(--amber)); color: var(--amber); box-shadow: none; }
+
+.chip { font: 400 10px/1 var(--pixel); letter-spacing: .04em; padding: 4px 6px 3px; border-radius: 4px; background: var(--raise-2); color: var(--silver); white-space: nowrap; display: inline-block; }
+.chip.ok { background: var(--green); color: var(--green-ink); }
+.chip.warn { background: var(--amber); color: var(--amber-ink); }
+.chip.bad { background: var(--crimson); color: var(--crimson-ink); }
+.chip.line { background: transparent; color: var(--amber); box-shadow: inset 0 0 0 1px #5a4318; }
+.chip.gone { background: transparent; color: var(--dim); box-shadow: inset 0 0 0 1px var(--ghost); }
+
+/* a setting: label, control, and the exact line it writes */
+.set { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 24px; align-items: center; padding: 12px 0; }
+.set + .set { box-shadow: 0 -1px 0 var(--line); }
+.set .lb { font-weight: 500; color: var(--fg); }
+.set .ds { color: var(--dim); font-size: 13px; grid-column: 1; }
+.set .ctl { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 8px; }
+.writes { grid-column: 1 / -1; margin-top: 6px; display: flex; align-items: center; gap: 8px; font: 400 12px/1.3 var(--mono); color: var(--faint); width: fit-content; padding: 3px 6px; margin-left: -6px; border-radius: 6px; }
+.writes:hover { background: var(--raise); color: var(--silver); }
+.writes code { color: var(--silver); font-family: inherit; }
+.writes .at { color: var(--faint); }
+.writes.hot code { color: var(--amber); }
+
+.toggle { width: 38px; height: 22px; border-radius: 11px; background: var(--raise-2); position: relative; box-shadow: inset 0 0 0 1px var(--line); flex: none; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--dim); transition: transform .2s var(--ease), background .2s; }
+.toggle[aria-checked="true"] { background: color-mix(in srgb, var(--green) 30%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 55%, transparent); }
+.toggle[aria-checked="true"]::after { transform: translateX(16px); background: var(--green); }
+.toggle[disabled] { opacity: .4; }
+.step { display: flex; align-items: center; gap: 2px; background: var(--well); border-radius: 9px; padding: 2px; box-shadow: inset 0 0 0 1px var(--line); }
+.step button { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: var(--dim); text-align: center; }
+.step button:hover { background: var(--raise-2); color: var(--fg); }
+.step output { min-width: 34px; text-align: center; font: 700 15px/1 var(--pixel); color: var(--amber); }
+.pick { display: flex; gap: 2px; background: var(--well); border-radius: 9px; padding: 2px; box-shadow: inset 0 0 0 1px var(--line); flex-wrap: wrap; }
+.pick button { padding: 6px 10px; border-radius: 7px; color: var(--dim); font-size: 13px; white-space: nowrap; }
+.pick button:hover { color: var(--fg); }
+.pick button[aria-checked="true"] { background: var(--raise-2); color: var(--fg); }
+
+/* keys a module adds */
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 20px; }
+.keys div { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 13px; color: var(--silver); min-width: 0; }
+.keys div span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keys kbd { min-width: 44px; text-align: center; }
+
+/* style picker */
+.styles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.style { padding: 12px 12px 11px; border-radius: 11px; background: var(--raise); display: flex; flex-direction: column; gap: 6px; position: relative; overflow: hidden; }
+.style:hover { background: var(--raise-2); }
+.style .sn { font-weight: 600; font-size: 15px; }
+.style .sd { font-size: 12px; color: var(--dim); line-height: 1.35; }
+.style[aria-checked="true"] { background: color-mix(in srgb, var(--amber) 9%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 60%, transparent); }
+.style[aria-checked="true"] .sn { color: var(--amber); }
+
+.buffer { margin-top: 12px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); position: relative; }
+.buffer:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--amber); }
+.buffer pre { margin: 0; padding: 14px 16px 12px; font: 400 13px/1.6 var(--mono); color: var(--silver); white-space: pre; overflow: auto; }
+.buffer .ln { color: var(--ghost); user-select: none; display: inline-block; width: 2.2ch; margin-right: 1.4ch; text-align: right; }
+.buffer .cur { background: var(--amber); color: var(--amber-ink); }
+.buffer.ins .cur { background: transparent; box-shadow: inset 2px 0 0 var(--amber); color: inherit; }
+.buffer .sel { background: color-mix(in srgb, var(--amber) 30%, transparent); }
+.buffer:not(:focus) .cur { background: var(--ghost); color: var(--fg); }
+.bbar { display: flex; align-items: center; gap: 10px; padding: 7px 10px; font-size: 12px; color: var(--dim); box-shadow: 0 -1px 0 var(--line); }
+.bbar .bm { font: 700 10px/1 var(--pixel); padding: 4px 6px 3px; border-radius: 4px; background: var(--green); color: var(--green-ink); }
+.bbar .bm.ins { background: var(--amber); color: var(--amber-ink); }
+.bbar .bm.sel { background: var(--crimson); color: var(--crimson-ink); }
+.bbar .last { margin-left: auto; font-family: var(--mono); }
+.wk { position: absolute; right: 12px; bottom: 44px; width: min(300px, calc(100% - 24px)); padding: 10px 12px; border-radius: 10px; background: var(--raise-2); box-shadow: 0 0 0 1px #2c2932, 0 14px 30px -8px rgba(0,0,0,.8); }
+.wk h3 { margin: 0 0 6px; font: 500 12px/1 var(--sans); color: var(--dim); }
+.wk div { display: grid; grid-template-columns: 54px 1fr; gap: 3px 10px; font-size: 13px; }
+.wk kbd { text-align: center; }
+
+.binds { list-style: none; margin: 0; padding: 0; }
+.bind { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 9px 0; }
+.bind + .bind { box-shadow: 0 -1px 0 var(--line); }
+.bind .an { min-width: 0; }
+.bind .an b { font-weight: 500; display: block; }
+.bind .an span { font: 400 12px var(--mono); color: var(--faint); }
+.bind.rec kbd { background: var(--amber); color: var(--amber-ink); box-shadow: none; animation: blink .8s steps(2, end) infinite; }
+
+/* files */
+.paths { list-style: none; margin: 0; padding: 0; }
+.paths li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; }
+.paths li + li { box-shadow: 0 -1px 0 var(--line); }
+.paths .p { font: 400 13px var(--mono); color: var(--fg); }
+.paths .s { font-size: 12px; color: var(--dim); display: block; font-family: var(--sans); }
+.callout { margin-top: 12px; padding: 12px 14px; border-radius: 11px; background: color-mix(in srgb, var(--crimson) 9%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crimson) 45%, transparent); }
+.callout b { color: var(--fg); font-weight: 600; }
+.callout p { margin: 4px 0 0; color: var(--silver); font-size: 13px; }
+
+/* import */
+.src { margin-top: 12px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.src .srch { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 12px; font: 400 12px var(--mono); color: var(--dim); box-shadow: 0 1px 0 var(--line); }
+.iline { display: grid; grid-template-columns: 26px 10px minmax(0, 1fr); gap: 0 10px; align-items: start; padding: 6px 12px 6px 0; font: 400 12.5px/1.45 var(--mono); }
+.iline .n { color: var(--ghost); text-align: right; }
+.iline .m { width: 8px; height: 8px; margin-top: 5px; background: var(--ghost); }
+.iline.ok .m { background: var(--green); }
+.iline.skip .m { background: var(--crimson); }
+.iline .t { color: var(--silver); overflow-wrap: anywhere; }
+.iline .r { display: block; font-size: 12px; color: var(--dim); }
+.iline.ok .r { color: var(--syn-str); }
+.iline.skip .r { color: color-mix(in srgb, var(--crimson) 70%, var(--fg)); }
+.score { display: flex; gap: 28px; align-items: flex-end; flex-wrap: wrap; margin: 14px 0 0; }
+.score div { display: flex; flex-direction: column; gap: 6px; }
+.score b { font: 700 28px/1 var(--pixel); color: var(--amber); text-shadow: 0 2px 0 var(--amber-drop); }
+.score b.z { color: var(--green); text-shadow: 0 2px 0 #1d4a22; }
+.score span { font-size: 12px; color: var(--dim); }
+
+/* ledger */
+.ledger { list-style: none; margin: 0; padding: 0; }
+.led { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 12px 0; position: relative; }
+.led + .led { box-shadow: 0 -1px 0 var(--line); }
+.led .w { font-weight: 500; color: var(--fg); }
+.led .w code { font: 400 12px var(--mono); color: var(--faint); margin-left: 6px; }
+.led .h { grid-column: 2; color: var(--dim); font-size: 13px; }
+.led .st { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.led .sub { grid-column: 2 / -1; margin-top: 8px; }
+.led .sub .set { padding: 7px 0; }
+.led .sub .set + .set { box-shadow: none; }
+.led.flash { border-radius: 8px; }
+.sq { width: 10px; height: 10px; display: block; background: var(--ghost); }
+.sq.ok { background: var(--green); }
+.sq.warn { background: var(--amber); }
+.sq.off { background: transparent; box-shadow: inset 0 0 0 2px var(--ghost); }
+
+/* devices (rebuilt from round 1) */
+.source { list-style: none; margin: 0; padding: 0; }
+.source li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 14px; align-items: center; padding: 11px 0; }
+.source li + li { box-shadow: 0 -1px 0 var(--line); }
+.source .rank { font: 700 20px/1 var(--pixel); color: var(--amber); text-shadow: 0 2px 0 var(--amber-drop); text-align: center; grid-row: 1 / span 2; }
+.source li.idle .rank { color: var(--ghost); text-shadow: none; }
+.source .w { font-weight: 500; }
+.source .h { grid-column: 2; color: var(--dim); font-size: 13px; }
+.source .st { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 8px; align-items: center; }
+.asking { display: flex; align-items: center; gap: 12px; color: var(--dim); padding: 12px 0; }
+.bar { display: flex; gap: 3px; }
+.bar i { width: 10px; height: 10px; background: var(--raise-2); display: block; }
+.bar i.on { background: var(--amber); }
+.devs { list-style: none; margin: 0; padding: 0; }
+.device { position: relative; border-radius: 12px; margin-bottom: 4px; }
+.device.open { background: var(--raise); }
+.d-btn { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; padding: 10px 12px; border-radius: 12px; position: relative; z-index: 1; }
+.device:not(.open) .d-btn:hover { background: var(--raise); }
+.d-name { font-size: 15px; font-weight: 600; }
+.d-meta { font-size: 12.5px; color: var(--dim); display: block; }
+.device:not(.on) .d-name { color: var(--silver); font-weight: 500; }
+.d-state { display: flex; align-items: center; gap: 8px; }
+.chev { color: var(--faint); transition: transform .25s var(--ease); }
+.device.open .chev { transform: rotate(90deg); color: var(--silver); }
+.device.fresh { background: color-mix(in srgb, var(--amber) 10%, var(--bg)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--amber) 55%, transparent); }
+.device.fresh .d-name { color: var(--amber); }
+.device .sweep { z-index: 2; }
+.fresh-tag { display: none !important; }
+.device.fresh .fresh-tag { display: inline-block !important; }
+.dpanel { padding: 0 12px 14px 38px; }
+.dpanel h3 { margin: 2px 0 6px; font: 500 12px/1 var(--sans); color: var(--dim); }
+.f-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; margin-left: -10px; width: calc(100% + 10px); border-radius: 8px; font: 400 13px/1.3 var(--mono); color: var(--fg); }
+.f-row:hover { background: var(--raise-2); }
+.f-row .t { font: 400 12px var(--sans); color: var(--dim); white-space: nowrap; }
+.prompt { margin-top: 10px; display: flex; align-items: center; padding: 0 6px 0 12px; border-radius: 9px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); font: 400 13px/1 var(--mono); }
+.prompt:focus-within { box-shadow: inset 0 0 0 1px var(--amber); }
+.prompt .u { color: var(--green); white-space: nowrap; }
+.prompt input { flex: 1; min-width: 0; background: none; border: 0; padding: 10px 6px 10px 2px; font-family: var(--mono); caret-color: var(--amber); }
+.conn ol { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; }
+.conn li { display: flex; align-items: center; gap: 10px; color: var(--faint); padding: 3px 0; }
+.conn li.now { color: var(--fg); }
+.conn li.done { color: var(--dim); }
+.conn li .b { width: 8px; height: 8px; background: currentColor; flex: none; }
+.conn li.done .b { background: var(--green); }
+.conn li.now .b { background: var(--amber); animation: blink .5s steps(2, end) infinite; }
+.conn .ok { color: var(--green); font-size: 13px; margin: 8px 0 0; }
+.off-note { color: var(--dim); margin: 2px 0 4px; font-size: 13px; }
+.state-msg p { margin: 0 0 4px; }
+.state-msg .sub { color: var(--dim); font-size: 13px; margin-bottom: 12px; }
+.addrow { display: flex; gap: 8px; margin-top: 10px; align-items: center; flex-wrap: wrap; }
+.addrow .prompt { margin: 0; flex: 1; min-width: 220px; }
+.plat { font: 400 13px var(--mono); }
+.cmdline { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.cmdline code { flex: 1; min-width: 0; overflow: auto; white-space: nowrap; padding: 7px 9px; border-radius: 7px; background: var(--well); box-shadow: inset 0 0 0 1px var(--line); font: 400 12px var(--mono); color: var(--amber); scrollbar-width: none; }
+.small { color: var(--faint); font-size: 12px; margin-top: 14px; }
+
+/* ---------- live file ---------- */
+.fhead { display: flex; align-items: center; gap: 4px; padding: 10px 12px 0; }
+.ftab { padding: 6px 10px; border-radius: 7px; font: 400 12.5px var(--mono); color: var(--dim); }
+.ftab:hover { color: var(--fg); }
+.ftab[aria-selected="true"] { background: var(--raise-2); color: var(--fg); }
+.fhead .watch { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--dim); white-space: nowrap; }
+.fpath { padding: 8px 22px 6px; font: 400 11.5px var(--mono); color: var(--faint); }
+.code { position: relative; flex: 1; min-height: 0; overflow: auto; padding: 4px 0 18px; font: 400 12.5px/20px var(--mono); }
+.code .l { display: grid; grid-template-columns: 40px minmax(0, 1fr); position: relative; white-space: pre; }
+.code .l .g { text-align: right; padding-right: 12px; color: var(--ghost); user-select: none; }
+.code .l .x { padding-right: 14px; }
+.code .l.hot { background: color-mix(in srgb, var(--amber) 13%, transparent); }
+.code .l.hot .g { color: var(--amber); box-shadow: inset 3px 0 0 var(--amber); }
+.code .l.err { background: color-mix(in srgb, var(--crimson) 14%, transparent); }
+.code .l.err .g { color: var(--crimson); }
+.code .l.err .x { text-decoration: underline wavy var(--crimson); text-underline-offset: 4px; }
+.y-k { color: var(--syn-key); } .y-s { color: var(--syn-str); } .y-n { color: var(--syn-num); } .y-c { color: var(--syn-com); } .y-p { color: var(--faint); }
+.ffoot { padding: 10px 16px 12px; font-size: 12px; color: var(--dim); box-shadow: 0 -1px 0 var(--line); min-height: 40px; }
+.ffoot b { color: var(--amber); font-weight: 500; }
+.ffoot.bad { color: color-mix(in srgb, var(--crimson) 75%, var(--fg)); }
+.ffoot.bad b { color: var(--crimson); }
+
+/* ---------- status line ---------- */
+.status { height: 30px; flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px 0 10px; font-size: 12px; color: var(--dim); background: var(--well); box-shadow: 0 -1px 0 var(--line); }
+.mode { font: 700 10px/1 var(--pixel); background: var(--green); color: var(--green-ink); padding: 5px 7px 4px; border-radius: 4px; letter-spacing: .04em; min-width: 64px; text-align: center; }
+.mode.cmd { background: var(--amber); color: var(--amber-ink); }
+.mode.ins { background: var(--amber); color: var(--amber-ink); }
+.mode.sel { background: var(--crimson); color: var(--crimson-ink); }
+.status .msg { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--silver); }
+.status .msg.err { color: color-mix(in srgb, var(--crimson) 75%, var(--fg)); }
+.status .r { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+.status .r span { display: flex; align-items: center; gap: 7px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- narrower ---------- */
+@media (max-width: 1100px) {
+  .body { grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 260px; }
+  .file { grid-column: 1 / -1; }
+  .styles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 720px) {
+  .window { margin: 8px 0 0; border-radius: 14px 14px 0 0; }
+  .body { display: block; overflow: auto; }
+  .rack, .panel { overflow: visible; }
+  .panel { padding: 4px 16px 28px; }
+  .rack { padding: 0 8px 8px; }
+  .file { height: 420px; }
+  .cmdbar { padding: 2px 12px 10px; }
+  .cmd .hints { display: none; }
+  .sugg { left: 12px; right: 12px; }
+  .sugg li { grid-template-columns: minmax(0, 1fr) auto; }
+  .sugg .d { display: none; }
+  .p-head { grid-template-columns: minmax(0, 1fr); }
+  .p-head .acts { grid-row: auto; grid-column: 1; margin-top: 10px; }
+  .set { grid-template-columns: minmax(0, 1fr); }
+  .set .ctl { grid-column: 1; grid-row: auto; margin-top: 8px; }
+  .led { grid-template-columns: 14px minmax(0, 1fr); }
+  .led .st { grid-column: 2; grid-row: auto; justify-content: flex-start; margin-top: 6px; flex-wrap: wrap; }
+  .source li { grid-template-columns: 34px minmax(0, 1fr); }
+  .source .st { grid-column: 2; grid-row: auto; margin-top: 6px; flex-wrap: wrap; }
+  .styles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .status .r .hide-narrow { display: none; }
+  .tb-btn { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="switcher" role="radiogroup" aria-label="Mockup state: Tailscale source">
+  <span>Tailscale source</span>
+  <div class="seg" id="seg">
+    <label><input type="radio" name="st" value="app" checked><span>Tailscale app</span></label>
+    <label><input type="radio" name="st" value="builtin-in"><span>Built-in, signed in</span></label>
+    <label><input type="radio" name="st" value="builtin-out"><span>Built-in, signed out</span></label>
+    <label><input type="radio" name="st" value="stopped"><span>Stopped</span></label>
+    <label><input type="radio" name="st" value="missing"><span>Not installed</span></label>
+  </div>
+  <span class="note">Mockup. Sizes, devices and accounts are sample data.</span>
+</div>
+
+<div class="window" role="application" aria-label="NewVim Settings">
+  <header class="titlebar">
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <span class="tb-btn" aria-hidden="true"><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.3"><rect x=".65" y=".65" width="14.7" height="12.7" rx="2.5"/><path d="M5.5 1v12M2.5 4h1.5M2.5 6.5h1.5"/></svg></span>
+    <div class="tb-title">
+      <svg class="dia" viewBox="0 0 7 7" aria-hidden="true" style="width:12px;height:12px"><path fill="#5fd16a" d="M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1z"/></svg>
+      Settings <span class="slash">/</span> <b id="crumb">Editor</b>
+    </div>
+  </header>
+
+  <div class="cmdbar">
+    <form class="cmd" id="cmdform" autocomplete="off">
+      <svg class="colon" viewBox="0 0 3 9" aria-hidden="true"><rect class="d" x="0" y="2" width="2" height="2"/><rect class="d" x="0" y="7" width="2" height="2"/><rect class="a" x="0" y="1" width="2" height="2"/><rect class="a" x="0" y="6" width="2" height="2"/></svg>
+      <label class="vh" for="cmdin">Command</label>
+      <input id="cmdin" spellcheck="false" placeholder="set tab_size=2   module org off   style helix   devices   or type to find a setting" role="combobox" aria-expanded="false" aria-controls="sugg" aria-autocomplete="list">
+      <span class="hints"><kbd>tab</kbd> next <kbd>↩</kbd> run <kbd>esc</kbd> leave</span>
+    </form>
+    <ul class="sugg" id="sugg" role="listbox" aria-label="Suggestions"></ul>
+  </div>
+
+  <div class="body">
+    <nav class="rack" id="rack" aria-label="Settings rack"></nav>
+    <main class="panel" id="panel" tabindex="-1"></main>
+    <aside class="file" aria-label="Config files">
+      <div class="fhead" role="tablist">
+        <button class="ftab" role="tab" data-file="settings" id="tab-settings">settings.json</button>
+        <button class="ftab" role="tab" data-file="keymap" id="tab-keymap">keymap.json</button>
+        <span class="watch"><svg class="dia on" viewBox="0 0 7 7" aria-hidden="true" style="width:10px;height:10px"><path class="o" d="M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1z"/></svg>Watched</span>
+      </div>
+      <div class="fpath" id="fpath">~/.config/newvim/settings.json</div>
+      <div class="code" id="code" tabindex="0" aria-label="File contents"></div>
+      <div class="ffoot" id="ffoot" aria-live="polite"></div>
+    </aside>
+  </div>
+
+  <footer class="status">
+    <span class="mode" id="mode">Normal</span>
+    <span class="msg" id="msg" role="status" aria-live="polite">Press : to change anything. Arrows walk the rack.</span>
+    <span class="r">
+      <span class="hide-narrow" id="st-size"></span>
+      <span id="st-net"><span class="sq ok"></span>0 requests</span>
+    </span>
+  </footer>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const DIA = `<svg class="dia" viewBox="0 0 7 7" aria-hidden="true"><path class="o" d="M3 0h1v1h1v1h1v1h1v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h1V2h1V1h1zM3 1v1H2v1H1v1h1v1h1v1h1V5h1V4h1V3H5V2H4V1z"/></svg>`;
+const CART = `<svg class="cart" viewBox="0 0 11 13" aria-hidden="true"><path class="b" d="M0 0h8v1h1v1h2v11H0z"/><rect class="l" x="2" y="2" width="7" height="5"/><path class="k" d="M2 10h1v2H2zM4 10h1v2H4zM6 10h1v2H6zM8 10h1v2H8z"/></svg>`;
+const CHEV = `<svg class="chev" width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M1.5 1.5 6 6l-4.5 4.5"/></svg>`;
+
+/* ---------------- state (sample data) ---------------- */
+const CORE_MB = 40.2, BUDGET_MB = 63;
+const MODULES = [
+  { id: "vim", name: "Vim & Helix", sum: "Modal editing, Vim or Helix flavour", mb: 1.9 },
+  { id: "org", name: "Org", sum: "Org mode; outlines for Markdown", mb: 1.2 },
+  { id: "tabs", name: "Tabs", sum: "Tab and pane policies", mb: 0.4 },
+  { id: "tailscale", name: "Tailscale / Devices", sum: "Open folders on your other machines", mb: 0.6 },
+  { id: "extensions", name: "Extensions", sum: "Data-only extensions from a folder", mb: 0.8 },
+  { id: "playground", name: "Key Playground", sum: "Press a key, see what it does", mb: 0.2 },
+  { id: "import", name: "Config Import", sum: "Bring a Vim, Neovim or Emacs config", mb: 0.5 },
+  { id: "wasm", name: "Code extensions", sum: "WASM grammars from extensions", mb: 6.7, blocked: true },
+];
+const CORE = [
+  { id: "editor", name: "Editor", sum: "Theme, font, tabs, wrapping" },
+  { id: "keys", name: "Style & keys", sum: "Standard, Vim, Helix or Emacs" },
+  { id: "files", name: "Files", sum: "settings.json and keymap.json" },
+  { id: "ledger", name: "Nothing phones home", sum: "What could touch the network" },
+];
+const S = {
+  set: {
+    theme: "NewVim Arcade", buffer_font_size: 14, tab_size: 4, soft_wrap: "none", relative_line_numbers: false,
+    base_keymap: "VSCode", vim_mode: true, helix_mode: false,
+    "which_key.delay_ms": 400, "tabs.preset": "browser", "org.agenda_files": "~/notes", "org.todo_keywords": "TODO NEXT | DONE",
+    "extensions.folder": "~/.config/newvim/extensions",
+    enable_language_server: false, "lsp.Rust": false, "lsp.Python": false,
+  },
+  mods: { vim: true, org: true, tabs: true, tailscale: true, extensions: true, playground: true, import: true, wasm: false },
+  keymap: [
+    { ctx: "Workspace", key: "cmd-shift-d", act: "newvim::ShowDevices", label: "Show Devices" },
+    { ctx: "Workspace", key: "cmd-b", act: "workspace::ToggleLeftDock", label: "Toggle file tree" },
+    { ctx: "Editor", key: "ctrl-s", act: "workspace::Save", label: "Save" },
+  ],
+  imported: false,
+  panel: "editor", file: "settings", hot: null, broken: false, lastWrite: null,
+  ts: "app", asked: false, asking: false, devices: [], open: null, conn: null, timers: [],
+  procs: 0, tsRan: null, remote: null, rec: null,
+  buf: { r: 1, c: 4, ins: false, sel: null, wk: null, last: "" },
+};
+const say = (t, err) => { const m = $("#msg"); m.textContent = t; m.classList.toggle("err", !!err); };
+const later = (fn, ms) => S.timers.push(setTimeout(fn, ms));
+const style = () => S.set.helix_mode ? "helix" : S.set.vim_mode ? "vim" : S.set.base_keymap === "Emacs" ? "emacs" : "standard";
+const sizeMB = () => CORE_MB + MODULES.filter((m) => S.mods[m.id]).reduce((a, m) => a + m.mb, 0);
+
+/* ---------------- settings.json, built line by line ---------------- */
+const J = (v) => typeof v === "string" ? `<span class="y-s">"${esc(v)}"</span>` : `<span class="y-n">${v}</span>`;
+const K = (k) => `<span class="y-k">"${k}"</span><span class="y-p">:</span> `;
+const C = (t) => `<span class="y-c">// ${esc(t)}</span>`;
+function settingsLines() {
+  const s = S.set, L = [];
+  const add = (html, key) => L.push({ html, key });
+  add(C("NewVim settings. This file is the truth; Settings only edits it."));
+  add(C("Saved changes apply at once. A mistake is not applied."));
+  add("{");
+  add(`  ${K("theme")}${J(s.theme)},`, "theme");
+  add(`  ${K("buffer_font_size")}${J(s.buffer_font_size)},`, "buffer_font_size");
+  add(`  ${K("tab_size")}${J(s.tab_size)}${S.broken ? "" : ","}`, "tab_size");
+  add(`  ${K("soft_wrap")}${J(s.soft_wrap)},`, "soft_wrap");
+  add(`  ${K("relative_line_numbers")}${J(s.relative_line_numbers)},`, "relative_line_numbers");
+  add("");
+  add(`  ${C("Editing style. It only ever sets these three.")}`);
+  add(`  ${K("base_keymap")}${J(s.base_keymap)},`, "base_keymap");
+  add(`  ${K("vim_mode")}${J(s.vim_mode)},`, "vim_mode");
+  add(`  ${K("helix_mode")}${J(s.helix_mode)},`, "helix_mode");
+  add("");
+  add(`  ${C("Modules. false ejects one.")}`);
+  add(`  ${K("modules")}{`);
+  MODULES.filter((m) => !m.blocked).forEach((m, i, a) => add(`    ${K(m.id)}${J(S.mods[m.id])}${i < a.length - 1 ? "," : ""}`, "mod." + m.id));
+  add("  },");
+  if (S.mods.vim) add(`  ${K("which_key")}{ ${K("delay_ms")}${J(s["which_key.delay_ms"])} },`, "which_key.delay_ms");
+  if (S.mods.tabs) add(`  ${K("tabs")}{ ${K("preset")}${J(s["tabs.preset"])} },`, "tabs.preset");
+  if (S.mods.org) {
+    add(`  ${K("org")}{`);
+    add(`    ${K("agenda_files")}[${J(s["org.agenda_files"])}],`, "org.agenda_files");
+    add(`    ${K("todo_keywords")}${J(s["org.todo_keywords"])}`, "org.todo_keywords");
+    add("  },");
+  }
+  add("");
+  add(`  ${C("Nothing runs until asked.")}`);
+  add(`  ${K("enable_language_server")}${J(s.enable_language_server)},`, "enable_language_server");
+  add(`  ${K("languages")}{`);
+  add(`    ${K("Rust")}{ ${K("enable_language_server")}${J(s["lsp.Rust"])} },`, "lsp.Rust");
+  add(`    ${K("Python")}{ ${K("enable_language_server")}${J(s["lsp.Python"])} }`, "lsp.Python");
+  add("  }");
+  add("}");
+  return L;
+}
+function keymapLines() {
+  const L = [], add = (html, key) => L.push({ html, key });
+  add(C("Your key bindings. They load last, so they win."));
+  add(C("Record new keys in Settings, or edit here."));
+  add("[");
+  const ctxs = [...new Set(S.keymap.map((b) => b.ctx))];
+  ctxs.forEach((ctx, ci) => {
+    add("  {");
+    add(`    ${K("context")}${J(ctx)},`);
+    add(`    ${K("bindings")}{`);
+    const bs = S.keymap.filter((b) => b.ctx === ctx);
+    bs.forEach((b, i) => add(`      ${K(b.key)}${J(b.act)}${i < bs.length - 1 ? "," : ""}`, "bind." + b.act));
+    add("    }");
+    add(`  }${ci < ctxs.length - 1 ? "," : ""}`);
+  });
+  add("]");
+  if (S.imported) { add(""); add(C("Also loaded: keymaps/import-neovim.json")); }
+  return L;
+}
+const lineOf = (key) => {
+  const isBind = key && key.startsWith("bind.");
+  const L = isBind ? keymapLines() : settingsLines();
+  return L.findIndex((l) => l.key === key) + 1;
+};
+function renderFile(flash) {
+  const L = S.file === "settings" ? settingsLines() : keymapLines();
+  $("#tab-settings").setAttribute("aria-selected", S.file === "settings");
+  $("#tab-keymap").setAttribute("aria-selected", S.file === "keymap");
+  $("#fpath").textContent = `~/.config/newvim/${S.file}.json`;
+  const code = $("#code");
+  code.innerHTML = L.map((l, i) => {
+    const err = S.broken && S.file === "settings" && l.key === "tab_size";
+    const hot = !err && S.hot && l.key === S.hot;
+    return `<div class="l${hot ? " hot" : ""}${err ? " err" : ""}" data-key="${l.key || ""}"><span class="g">${i + 1}</span><span class="x">${l.html}</span>${hot ? `<span class="sweep amber"></span>` : ""}</div>`;
+  }).join("");
+  const hotEl = $(".l.hot, .l.err", code);
+  if (hotEl) {
+    const top = hotEl.offsetTop, h = code.clientHeight;
+    if (top < code.scrollTop + 20 || top > code.scrollTop + h - 40) code.scrollTop = top - h / 2;
+    if (flash && !reduce) { hotEl.classList.add("sweeping"); }
+  }
+  const f = $("#ffoot");
+  f.classList.toggle("bad", S.broken);
+  if (S.broken) f.innerHTML = `<b>Not applied.</b> Line ${lineOf("tab_size") + 1}: expected <span class="mono">,</span> after <span class="mono">"tab_size": ${S.set.tab_size}</span>. NewVim keeps the previous settings until the file is fixed.`;
+  else if (S.lastWrite) f.innerHTML = `Wrote <b>${esc(S.lastWrite.text)}</b>, ${S.lastWrite.file} line ${S.lastWrite.line}. Applied.`;
+  else f.textContent = "Every control writes one line here. Edit the file and Settings follows.";
+}
+function wrote(key, text) {
+  const isBind = key.startsWith("bind.");
+  S.file = isBind ? "keymap" : "settings";
+  S.hot = key;
+  S.lastWrite = { text, file: `${S.file}.json`, line: lineOf(key) };
+  renderFile(true);
+}
+
+/* ---------------- setting definitions ---------------- */
+const DEF = {
+  theme: { t: "enum", o: ["NewVim Arcade", "NewVim Light"], p: "editor", lb: "Theme", ds: "Arcade is the dark default. Light is a true light theme." },
+  buffer_font_size: { t: "int", min: 8, max: 32, p: "editor", lb: "Font size", ds: "Points, for code." },
+  tab_size: { t: "int", min: 1, max: 16, p: "editor", lb: "Tab size", ds: "Spaces per indent level.", al: ["ts", "tabstop", "shiftwidth", "sw"] },
+  soft_wrap: { t: "enum", o: ["none", "editor_width", "preferred_line_length"], p: "editor", lb: "Soft wrap", ds: "Where long lines wrap.", al: ["wrap"] },
+  relative_line_numbers: { t: "bool", p: "editor", lb: "Relative line numbers", ds: "Count lines from the cursor, for 5j and 3k.", al: ["rnu", "relativenumber"] },
+  base_keymap: { t: "enum", o: ["VSCode", "Emacs", "JetBrains", "SublimeText"], p: "keys", lb: "Base keymap", ds: "Set by the editing style." },
+  vim_mode: { t: "bool", p: "keys", lb: "Vim mode", ds: "Set by the editing style." },
+  helix_mode: { t: "bool", p: "keys", lb: "Helix mode", ds: "Set by the editing style." },
+  "which_key.delay_ms": { t: "int", min: 0, max: 2000, step: 100, p: "vim", mod: "vim", lb: "Which-key delay", ds: "Milliseconds after a prefix key before the hint appears." },
+  "tabs.preset": { t: "enum", o: ["browser", "editor", "vim"], p: "tabs", mod: "tabs", lb: "Tab policy", ds: "browser: new tabs open right. editor: reuse a preview tab. vim: buffers, no tab bar." },
+  "org.agenda_files": { t: "str", p: "org", mod: "org", lb: "Agenda files", ds: "Folder the agenda reads." },
+  "org.todo_keywords": { t: "str", p: "org", mod: "org", lb: "TODO keywords", ds: "States before | are open; after it, closed." },
+  enable_language_server: { t: "bool", p: "ledger", lb: "Language servers", ds: "Off. When on, a server starts the first time a file of its language opens, and only if it is already installed." },
+  "lsp.Rust": { t: "bool", p: "ledger", lb: "Rust", ds: "rust-analyzer is installed at /opt/homebrew/bin." },
+  "lsp.Python": { t: "bool", p: "ledger", lb: "Python", ds: "pyright is not installed. NewVim will not download it.", dis: true },
+};
+const keyLabel = (k) => k.replace("lsp.", "languages.").replace(/^(languages\.)(\w+)$/, "$1$2.enable_language_server");
+const lineText = (k) => `"${k.split(".").pop() === k ? k : k.split(".").pop()}": ${JSON.stringify(S.set[k])}`;
+function resolveKey(name) {
+  name = name.toLowerCase();
+  for (const k in DEF) if (k.toLowerCase() === name || k.split(".").pop().toLowerCase() === name || (DEF[k].al || []).includes(name)) return k;
+  return null;
+}
+function applySet(k, raw, quiet) {
+  const d = DEF[k];
+  if (d.mod && !S.mods[d.mod]) return fail(`${k} belongs to the ${MODULES.find((m) => m.id === d.mod).name} module, which is ejected. :module ${d.mod} on`);
+  if (S.broken) return fail(`settings.json has a mistake on line ${lineOf("tab_size")}. Fix it first; nothing new is applied until then.`);
+  if (d.dis && raw === true) return fail(`${d.lb}: pyright is not installed. NewVim never downloads a language server.`);
+  let v = raw;
+  if (d.t === "int") {
+    v = Number(raw);
+    if (!Number.isInteger(v) || v < d.min || v > d.max) return fail(`${k} must be a whole number from ${d.min} to ${d.max}. Nothing was written.`);
+  } else if (d.t === "bool") {
+    if (typeof raw === "string") { if (/^(true|on|yes|1)$/i.test(raw)) v = true; else if (/^(false|off|no|0)$/i.test(raw)) v = false; else return fail(`${k} is true or false. Nothing was written.`); }
+  } else if (d.t === "enum") {
+    const m = d.o.find((o) => o.toLowerCase() === String(raw).toLowerCase()) || d.o.find((o) => o.toLowerCase().includes(String(raw).toLowerCase()));
+    if (!m) return fail(`${k} is one of: ${d.o.join(", ")}. Nothing was written.`);
+    v = m;
+  }
+  if (S.set[k] === v) { say(`${k} is already ${JSON.stringify(v)}.`); return true; }
+  S.set[k] = v;
+  wrote(k, lineText(k));
+  if (!quiet) say(`${k}=${JSON.stringify(v)} written to settings.json line ${lineOf(k)}.`);
+  renderPanel();
+  return true;
+}
+function fail(t) { say(t, true); return false; }
+
+function setStyle(st) {
+  const map = { standard: ["VSCode", false, false], vim: ["VSCode", true, false], helix: ["VSCode", false, true], emacs: ["Emacs", false, false] }[st];
+  if (!map) return fail(`Editing style is standard, vim, helix or emacs.`);
+  if ((st === "vim" || st === "helix") && !S.mods.vim) return fail(`Vim and Helix styles need the Vim & Helix module. :module vim on`);
+  if (S.broken) return fail(`settings.json has a mistake. Fix it first.`);
+  const [b, v, h] = map, changed = [];
+  if (S.set.base_keymap !== b) { S.set.base_keymap = b; changed.push("base_keymap"); }
+  if (S.set.vim_mode !== v) { S.set.vim_mode = v; changed.push("vim_mode"); }
+  if (S.set.helix_mode !== h) { S.set.helix_mode = h; changed.push("helix_mode"); }
+  Object.assign(S.buf, { ins: false, sel: null, wk: null });
+  if (changed.length) wrote(changed[changed.length - 1], changed.map(lineText).join(", "));
+  say(changed.length ? `Editing style: ${st}. Changed ${changed.join(", ")}; nothing else.` : `Editing style is already ${st}.`);
+  renderPanel();
+  return true;
+}
+
+/* ---------------- modules: insert and eject ---------------- */
+function setModule(id, on) {
+  const m = MODULES.find((x) => x.id === id);
+  if (!m) return fail(`No module called ${id}. Modules: ${MODULES.map((x) => x.id).join(", ")}.`);
+  if (m.blocked && on) {
+    flashGhost(m);
+    return fail(`Code extensions add ${m.mb} MB, over the 2 MB rule, so this build leaves them out until they are measured and argued for.`);
+  }
+  if (S.broken) return fail(`settings.json has a mistake. Fix it first.`);
+  if (S.mods[id] === on) { say(`${m.name} is already ${on ? "in" : "out"}.`); return true; }
+  S.mods[id] = on;
+  if (id === "vim" && !on && (S.set.vim_mode || S.set.helix_mode)) { S.set.vim_mode = false; S.set.helix_mode = false; }
+  wrote("mod." + id, `"${id}": ${on}`);
+  say(on ? `${m.name} inserted: ${m.mb} MB, its keys and panels are back.` : `${m.name} ejected: its keys and panels are gone. Your settings for it stay in the file.`);
+  renderRack(on ? id : null);
+  renderPanel();
+  return true;
+}
+function flashGhost(m) {
+  renderRack(null, m.mb);
+  const slot = $(`.slot[data-p="${m.id}"]`);
+  if (slot && !reduce) { slot.classList.remove("sweeping"); void slot.offsetWidth; }
+}
+
+/* ---------------- rack ---------------- */
+function renderRack(inserted, ghostMB) {
+  const fid = document.activeElement?.dataset?.fid;
+  const inCount = MODULES.filter((m) => S.mods[m.id]).length;
+  const slot = (it, mod) => {
+    const out = mod && !S.mods[it.id];
+    return `<li><button class="slot${mod ? "" : " core"}${out ? " out" : ""}${it.blocked ? " blocked" : ""}" data-p="${it.id}" data-fid="rack-${it.id}" aria-current="${S.panel === it.id}">
+      ${mod ? CART : `<span style="display:grid;place-items:center">${DIA.replace('class="dia"', 'class="dia on"')}</span>`}
+      <span style="min-width:0"><span class="nm">${it.name}</span><span class="sm">${out ? (it.blocked ? "Off: over the 2 MB rule" : "Ejected") : it.sum}</span></span>
+      ${mod ? `<span class="mb">${it.mb}</span>` : ""}
+      <span class="sweep"></span></button></li>`;
+  };
+  const used = sizeMB();
+  const cells = Array.from({ length: BUDGET_MB }, (_, i) => i);
+  let ptr = Math.round(CORE_MB), cls = cells.map((i) => i < ptr ? "core" : "");
+  MODULES.filter((m) => S.mods[m.id]).forEach((m, k) => {
+    const n = Math.max(1, Math.round(m.mb));
+    for (let j = 0; j < n && ptr < BUDGET_MB; j++, ptr++) cls[ptr] = `mod${k % 2 ? " alt" : ""}${m.id === inserted ? " new" : ""}`;
+  });
+  if (ghostMB) { for (let j = 0; j < Math.round(ghostMB) && ptr < BUDGET_MB; j++, ptr++) cls[ptr] = "ghost"; later(() => renderRack(), 2200); }
+  $("#rack").innerHTML = `
+    <h2>Core <small>always in</small></h2><ul>${CORE.map((c) => slot(c, false)).join("")}</ul>
+    <h2 style="padding-top:16px">Modules <small>${inCount} of ${MODULES.length} in</small></h2><ul>${MODULES.map((m) => slot(m, true)).join("")}</ul>
+    <div class="budget" aria-label="Size budget">
+      <div class="row"><h2 style="padding:0;white-space:nowrap">Size</h2><span style="white-space:nowrap"><span class="big">${used.toFixed(1)}</span> <span class="of">of ${BUDGET_MB} MB</span></span></div>
+      <div class="cells" aria-hidden="true">${cls.map((c) => `<i class="${c}"></i>`).join("")}</div>
+      <p class="legend"><b>Core ${CORE_MB}</b> grey, modules amber</p>
+    </div>`;
+  $("#st-size").textContent = `${used.toFixed(1)} of ${BUDGET_MB} MB`;
+  if (fid) $(`[data-fid="${fid}"]`)?.focus();
+  if (inserted && !reduce) $(`.slot[data-p="${inserted}"]`)?.classList.add("sweeping");
+}
+
+/* ---------------- panels ---------------- */
+const writesBtn = (k) => {
+  const ln = lineOf(k);
+  const label = k.startsWith("lsp.") ? `"enable_language_server": ${S.set[k]}` : lineText(k);
+  return `<button class="writes${S.hot === k ? " hot" : ""}" data-jump="${k}" data-fid="w-${k}" title="Show in settings.json">writes <code>${esc(label)}</code> <span class="at">settings.json:${ln || "-"}</span></button>`;
+};
+function control(k) {
+  const d = DEF[k], v = S.set[k];
+  if (d.t === "bool") return `<button class="toggle" role="switch" aria-checked="${v}" aria-label="${d.lb}" data-tog="${k}" data-fid="c-${k}" ${d.dis ? "disabled" : ""}></button>`;
+  if (d.t === "int") return `<div class="step" role="group" aria-label="${d.lb}"><button data-step="${k}" data-d="-1" data-fid="c-${k}-" aria-label="Decrease">−</button><output>${v}</output><button data-step="${k}" data-d="1" data-fid="c-${k}+" aria-label="Increase">+</button></div>`;
+  if (d.t === "enum") return `<div class="pick" role="radiogroup" aria-label="${d.lb}">${d.o.map((o) => `<button role="radio" aria-checked="${o === v}" data-pick="${k}" data-v="${o}" data-fid="c-${k}-${o}">${o}</button>`).join("")}</div>`;
+  return `<label class="prompt" style="margin:0;min-width:220px"><input value="${esc(v)}" data-str="${k}" data-fid="c-${k}" aria-label="${d.lb}" spellcheck="false"></label>`;
+}
+const setting = (k) => `<div class="set" data-set="${k}"><span class="lb">${DEF[k].lb}</span><span class="ds">${DEF[k].ds}</span><span class="ctl">${control(k)}</span>${writesBtn(k)}</div>`;
+const keys = (list) => `<div class="keys">${list.map(([k, a]) => `<div><kbd>${k}</kbd><span>${a}</span></div>`).join("")}</div>`;
+
+function head(title, sub, mod) {
+  const m = mod && MODULES.find((x) => x.id === mod);
+  const acts = m ? (m.blocked
+    ? `<button class="btn" data-mod="${m.id}" data-on="1" data-fid="mod-btn">Insert <kbd>e</kbd></button>`
+    : `<button class="btn${S.mods[m.id] ? "" : " primary"}" data-mod="${m.id}" data-on="${S.mods[m.id] ? 0 : 1}" data-fid="mod-btn">${S.mods[m.id] ? "Eject" : "Insert"} <kbd>e</kbd></button>`) : "";
+  return `<header class="p-head"><h1>${title}${m ? `<span class="mb">${m.mb} MB</span>` : ""}</h1><p>${sub}</p>${acts ? `<div class="acts">${acts}</div>` : ""}</header>`;
+}
+function ejected(m) {
+  return `<div class="sec"><p class="lede" style="font-size:14px;color:var(--silver)">${m.name} is ejected. Its keys and panels are gone, and its settings wait in the file untouched.</p>
+    <button class="btn primary" data-mod="${m.id}" data-on="1" data-fid="mod-btn2">Insert ${m.name}</button>
+    <p class="small">Or type <span class="mono">:module ${m.id} on</span></p></div>`;
+}
+
+const P = {};
+P.editor = () => head("Editor", "The core every build has. Each control writes one line of settings.json; the line shows under it.") +
+  `<section class="sec"><h2>Look</h2>${setting("theme")}${setting("buffer_font_size")}</section>
+   <section class="sec"><h2>Text</h2>${setting("tab_size")}${setting("soft_wrap")}${setting("relative_line_numbers")}</section>`;
+
+const STYLES = [
+  ["standard", "Standard", "Arrows, ⌘ shortcuts. Like most Mac editors."],
+  ["vim", "Vim", "Modes: normal, insert, visual. hjkl."],
+  ["helix", "Helix", "Select first, then act. w selects a word."],
+  ["emacs", "Emacs", "Control chords. C-f, C-n, C-x C-s."],
+];
+const SAMPLE = [
+  "fn main() {",
+  "    let greeting = \"hello, tailnet\";",
+  "    for host in [\"studio\", \"atlas\"] {",
+  "        println!(\"{greeting} from {host}\");",
+  "    }",
+  "}",
+];
+let buffer = SAMPLE.slice();
+const WK = {
+  vim: { " ": ["space", [["f", "Find file"], ["b", "Buffers"], ["/", "Search project"], ["d", "Devices"]]], g: ["g", [["g", "First line"], ["d", "Go to definition"], ["t", "Next tab"], ["c", "Toggle comment"]]] },
+  helix: { " ": ["space", [["f", "File picker"], ["b", "Buffer picker"], ["s", "Symbol picker"], ["d", "Devices"]]], g: ["g", [["g", "First line"], ["e", "Last line"], ["h", "Line start"], ["l", "Line end"]]] },
+  emacs: { "C-x": ["C-x", [["C-f", "Find file"], ["C-s", "Save"], ["b", "Switch buffer"], ["k", "Kill buffer"]]] },
+  standard: { "⌘K": ["⌘K", [["⌘S", "Key bindings"], ["⌘T", "Theme"], ["⌘0", "Fold all"], ["⌘J", "Unfold all"]]] },
+};
+function bufferHTML() {
+  const b = S.buf, st = style();
+  const lines = buffer.map((line, r) => {
+    let out = "";
+    const chars = line.length ? [...line] : [" "];
+    if (r === b.r && b.c >= chars.length) chars.push(" ");
+    chars.forEach((ch, c) => {
+      const e = esc(ch);
+      const inSel = b.sel && r === b.r && c >= b.sel[0] && c < b.sel[1];
+      if (r === b.r && c === b.c) out += `<span class="cur">${e}</span>`;
+      else if (inSel) out += `<span class="sel">${e}</span>`;
+      else out += e;
+    });
+    return `<span class="ln">${r + 1}</span>${out}`;
+  }).join("\n");
+  const modeName = st === "standard" ? "Edit" : st === "emacs" ? "Emacs" : b.ins ? "Insert" : b.sel ? "Select" : "Normal";
+  const modeCls = b.ins ? "ins" : b.sel ? "sel" : "";
+  const tip = { standard: "Arrows move. ⌘K shows which-key.", vim: "hjkl, w, b, i, esc. Space or g shows which-key.", helix: "w selects a word, hjkl move, i inserts. Space or g shows which-key.", emacs: "C-f C-b C-n C-p move. C-x shows which-key." }[st];
+  const wk = b.wk && WK[st][b.wk];
+  return `<div class="buffer${b.ins || st === "standard" || st === "emacs" ? " ins" : ""}" id="buffer" tabindex="0" data-fid="buffer" aria-label="Practice buffer, ${st} style">
+    <pre>${lines}</pre>
+    ${wk ? `<div class="wk" role="note"><h3>After ${esc(wk[0])}</h3><div>${wk[1].map(([k, a]) => `<kbd>${k}</kbd><span>${a}</span>`).join("")}</div></div>` : ""}
+    <div class="bbar"><span class="bm ${modeCls}">${modeName}</span><span>${tip}</span><span class="last">${esc(b.last)}</span></div></div>`;
+}
+P.keys = () => {
+  const st = style();
+  return head("Style & keys", "Pick how your hands work, try it right here, then rebind anything by pressing the keys.") +
+  `<section class="sec"><h2>Editing style <small>sets base_keymap, vim_mode, helix_mode</small></h2>
+    <div class="styles" role="radiogroup" aria-label="Editing style">${STYLES.map(([id, n, d]) => `<button class="style" role="radio" aria-checked="${st === id}" data-style="${id}" data-fid="style-${id}"><span class="sn">${n}</span><span class="sd">${d}</span><span class="sweep amber"></span></button>`).join("")}</div>
+    ${bufferHTML()}
+  </section>
+  <section class="sec"><h2>Key bindings <small>writes keymap.json</small></h2>
+    <p class="lede">Choose Record, then press the new keys. Escape cancels.</p>
+    <ul class="binds">${S.keymap.map((b, i) => `<li class="bind${S.rec === i ? " rec" : ""}"><span class="an"><b>${b.label}</b><span>${b.act}</span></span>
+      <kbd>${S.rec === i ? "Press keys…" : pretty(b.key)}</kbd>
+      <button class="btn" data-rec="${i}" data-fid="rec-${i}">${S.rec === i ? "Cancel" : "Record"}</button></li>`).join("")}</ul>
+  </section>`;
+};
+const pretty = (k) => k.split(" ").map((ch) => ch.split("-").map((p) => ({ cmd: "⌘", shift: "⇧", alt: "⌥", ctrl: "⌃", space: "Space" })[p] || p.toUpperCase()).join("")).join(" ");
+
+P.files = () => head("Files", "Settings is a view of two files. They are watched: save in any editor and NewVim applies it at once.") +
+  `<section class="sec"><h2>Where they live</h2><ul class="paths">
+    <li><span class="p">~/.config/newvim/settings.json<span class="s">JSON with comments. Every setting.</span></span><button class="btn" data-file="settings" data-fid="f-s">Show</button></li>
+    <li><span class="p">~/.config/newvim/keymap.json<span class="s">Your bindings. Loaded last, so they win.</span></span><button class="btn" data-file="keymap" data-fid="f-k">Show</button></li>
+    <li><span class="p">~/.config/newvim/keymaps/<span class="s">Extra keymap files: imports and packs. Loaded by name, before keymap.json.</span></span><button class="btn quiet" data-say="Revealed keymaps/ in Finder." data-fid="f-d">Reveal in Finder</button></li>
+  </ul></section>
+  <section class="sec"><h2>When the file has a mistake</h2>
+    <p class="lede">A file that does not parse is never half-applied. The last good settings stay, and the error names the line.</p>
+    ${S.broken ? `<div class="callout"><b>settings.json line ${lineOf("tab_size") + 1}: expected , after "tab_size": ${S.set.tab_size}</b><p>Nothing from this save was applied. Your editor is running on the previous settings.</p></div>
+      <div style="margin-top:12px;display:flex;gap:8px"><button class="btn primary" data-break="0" data-fid="brk">Fix the comma</button></div>`
+    : `<button class="btn" data-break="1" data-fid="brk">Try it: save with a missing comma</button>`}
+  </section>
+  ${S.mods.import ? `<section class="sec"><h2>Coming from another editor</h2><p class="lede">Config Import reads Vim, Neovim and Emacs configs and writes these files. Lua is never run.</p><button class="btn" data-p="import" data-fid="f-imp">Open Config Import</button></section>` : ""}`;
+
+P.ledger = () => {
+  const ts = S.mods.tailscale;
+  const tsState = !ts ? ["gone", "Module out"] : S.tsRan ? ["ok", "Ran"] : ["off", "Not run"];
+  const row = (sq, what, code, how, chips, sub = "", id = "") => `<li class="led" ${id ? `id="${id}"` : ""}><span class="sq ${sq}"></span><span class="w">${what}${code ? `<code>${code}</code>` : ""}</span><span class="h">${how}</span><span class="st">${chips}</span>${sub}<span class="sweep"></span></li>`;
+  return head("Nothing phones home", "Everything in NewVim that could touch the network or start a process, and what it is doing right now.") +
+  `<div class="score" aria-label="This session">
+     <div><b class="z">${String(0).padStart(4, "0")}</b><span>requests sent this session</span></div>
+     <div><b class="${S.procs ? "" : "z"}">${String(S.procs).padStart(4, "0")}</b><span>processes started, all by you</span></div>
+     <div><b class="z">0000</b><span>bytes downloaded, ever</span></div>
+   </div>
+   <section class="sec"><h2>The ledger</h2><ul class="ledger">
+    ${row("ok", "HTTP client", "BlockedHttpClient", "Refuses every request. It is the only HTTP client linked into the app.", `<span class="chip ok">Refuses, always</span>`)}
+    ${row("off", "Telemetry", "", "Removed from the code, not switched off. There is no switch.", `<span class="chip gone">Removed</span>`)}
+    ${row("off", "AI", "", "Removed. No model, no endpoint, no key field.", `<span class="chip gone">Removed</span>`)}
+    ${row("off", "Sign-in and collaboration", "", "Removed. NewVim has no account.", `<span class="chip gone">Removed</span>`)}
+    ${row(tsState[0] === "ok" ? "ok" : "off", "Tailscale CLI", S.ts.startsWith("builtin") ? "newvim-tsnet" : "tailscale status", !ts ? "The module is ejected, so nothing can run it." : S.tsRan ? `Ran at ${S.tsRan}, when you opened Devices. It stops when Devices closes.` : "Runs only when you open Devices. Nothing has asked it yet.", `<span class="chip ${tsState[0] === "ok" ? "ok" : tsState[0] === "gone" ? "gone" : ""}">${tsState[1]}</span>${ts ? `<button class="btn" data-p="tailscale" data-fid="l-dev">Open Devices</button>` : ""}`, "", "led-ts")}
+    ${row(S.set.enable_language_server ? "warn" : "off", "Language servers", "", "Off. Each language starts its server only if it is already installed, the first time you open one of its files.", `<span class="chip ${S.set.enable_language_server ? "warn" : ""}">${S.set.enable_language_server ? "On, per language" : "Off"}</span>`,
+      `<div class="sub">${setting("enable_language_server")}${S.set.enable_language_server ? setting("lsp.Rust") + setting("lsp.Python") : ""}</div>`)}
+    ${row(S.remote ? "ok" : "off", "Remote server", "newvim-remote-server", S.remote ? `Running on ${S.remote}, because you opened a folder there. Copied from this Mac over SSH.` : "Runs on the other machine only when you open a folder there.", `<span class="chip ${S.remote ? "ok" : ""}">${S.remote ? "On " + S.remote : "Not running"}</span>`)}
+    ${row("off", "Downloads", "", "None, ever. Not updates, not grammars, not language servers.", `<span class="chip gone">None, ever</span>`)}
+   </ul></section>`;
+};
+
+P.vim = () => head("Vim & Helix", "Modal editing from Vim's long craft. Helix flavour selects first, then acts. Which-key shows what the next key can do.", "vim") +
+  (S.mods.vim ? `<section class="sec"><h2>Style</h2><p class="lede">This module is what Vim and Helix styles run on. Pick the style in Style & keys.</p>
+     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn${style() === "vim" ? " primary" : ""}" data-style="vim" data-fid="v-vim">Vim</button><button class="btn${style() === "helix" ? " primary" : ""}" data-style="helix" data-fid="v-hx">Helix</button><button class="btn quiet" data-p="keys" data-fid="v-keys">Practice in Style & keys</button></div></section>
+   <section class="sec"><h2>Which-key</h2>${setting("which_key.delay_ms")}</section>
+   <section class="sec"><h2>Keys this module adds <small>loaded before keymap.json</small></h2>${keys([["esc", "Normal mode"], ["i", "Insert mode"], ["v", "Visual / select"], [":", "Command line"], ["space", "Leader, with which-key"], ["g", "Go to…, with which-key"], ["/", "Search"], ["u", "Undo"]])}</section>` : ejected(MODULES[0]));
+
+P.org = () => head("Org", "Org mode for .org files: TODO states, agenda, folding. Markdown gets the same outline.", "org") +
+  (S.mods.org ? `<section class="sec"><h2>Agenda</h2>${setting("org.agenda_files")}${setting("org.todo_keywords")}</section>
+   <section class="sec"><h2>Keys this module adds</h2>${keys([["tab", "Fold or unfold heading"], ["⌃↩", "New heading"], ["⇧→", "Next TODO state"], ["⌥↑", "Move heading up"], ["⌘⇧A", "Agenda"], ["⌃C ⌃T", "Toggle TODO"]])}</section>` : ejected(MODULES[1]));
+
+P.tabs = () => head("Tabs", "Decides what a new tab does and when panes split. One preset, no surprises.", "tabs") +
+  (S.mods.tabs ? `<section class="sec"><h2>Policy</h2>${setting("tabs.preset")}</section>
+   <section class="sec"><h2>Keys this module adds</h2>${keys([["⌘T", "New tab"], ["⌘W", "Close tab"], ["⌃⇥", "Next tab"], ["⌘\\", "Split right"], ["gt", "Next tab (Vim)"]])}</section>` : ejected(MODULES[2]));
+
+P.extensions = () => head("Extensions", "Themes, grammars, snippets and keymap packs read from a local folder. Data only: an extension cannot run code.", "extensions") +
+  (S.mods.extensions ? `<section class="sec"><h2>Folder</h2>${`<div class="set"><span class="lb">Extensions folder</span><span class="ds">NewVim never fetches extensions. Put them here yourself.</span><span class="ctl"><span class="mono" style="color:var(--silver);font-size:13px">${S.set["extensions.folder"]}</span></span></div>`}</section>
+   <section class="sec"><h2>Installed <small>sample</small></h2><ul class="paths">
+     <li><span class="p">gruvbox-arcade<span class="s">Theme, 2 variants</span></span><span class="chip ok">Loaded</span></li>
+     <li><span class="p">zig-grammar<span class="s">Grammar, needs WASM to load</span></span><span class="chip">Needs code extensions</span></li>
+   </ul></section>
+   <section class="sec"><h2>Code extensions</h2><p class="lede">WASM grammars would add 6.7 MB, more than the 2 MB a module may cost. They stay out of this build.</p><button class="btn" data-p="wasm" data-fid="x-wasm">See why</button></section>` : ejected(MODULES[4]));
+
+P.wasm = () => head("Code extensions", "WASM grammars from extensions. They need wasmtime, which this build leaves out.", "wasm") +
+  `<section class="sec"><h2>Why it is out</h2>
+    <p class="lede" style="color:var(--silver)">Any module that adds more than 2 MB is off until it is measured and argued for. Code extensions add 6.7 MB, so the rack refuses the cartridge. Inserting it shows where it would land in the budget.</p>
+    <div class="score"><div><b>6.7</b><span>MB it would add</span></div><div><b class="z">2.0</b><span>MB a module may add</span></div></div>
+  </section>`;
+
+P.playground = () => head("Key Playground", "Press any key or chord. It says what it does here, and which file bound it.", "playground") +
+  (S.mods.playground ? `<section class="sec"><h2>Try a key</h2>
+    <div class="buffer" id="play" tabindex="0" data-fid="play" aria-label="Key playground, press a key" style="padding:22px 18px;text-align:center">
+      <div id="playout" style="font:700 28px/1 var(--pixel);color:var(--amber);text-shadow:0 2px 0 var(--amber-drop)">${S.play ? esc(S.play.k) : "Press a key"}</div>
+      <p style="margin:12px 0 0;color:var(--silver)">${S.play ? esc(S.play.a) : "Focus here first. Escape leaves."}</p>
+      <p class="mono" style="margin:6px 0 0;color:var(--faint);font-size:12px">${S.play ? esc(S.play.w) : ""}</p>
+    </div></section>
+    <section class="sec"><h2>Load order <small>later wins</small></h2><ol style="margin:0;padding-left:20px;color:var(--silver);line-height:1.9">
+      <li>Built-in macOS keymap</li><li>Base keymap of your style (${S.set.base_keymap})</li><li>Each inserted module's keymap</li><li>keymaps/*.json, by name</li><li>keymap.json</li></ol></section>` : ejected(MODULES[5]));
+
+const IMPORTS = {
+  neovim: { file: "~/.config/nvim/init.lua", lines: [
+    ['vim.g.mapleader = " "', "ok", "leader is space in keymaps/import-neovim.json"],
+    ["vim.opt.tabstop = 2", "ok", '"tab_size": 2', ["tab_size", 2]],
+    ["vim.opt.relativenumber = true", "ok", '"relative_line_numbers": true', ["relative_line_numbers", true]],
+    ["vim.opt.wrap = false", "ok", '"soft_wrap": "none"'],
+    ['vim.keymap.set("n", "<leader>w", ":w<CR>")', "ok", '"space w": "workspace::Save"'],
+    ['require("lazy").setup(plugins)', "skip", "Plugin manager. Lua is never run, and plugins are not supported."],
+    ['vim.api.nvim_create_autocmd("BufWritePre", { callback = fmt })', "skip", "Autocommand runs a Lua function. Not translated."],
+    ["local function toggle_wrap() ... end", "skip", "A function is a program, not a setting. Not translated."],
+  ] },
+  vim: { file: "~/.vimrc", lines: [
+    ["set tabstop=2", "ok", '"tab_size": 2', ["tab_size", 2]],
+    ["set relativenumber", "ok", '"relative_line_numbers": true', ["relative_line_numbers", true]],
+    ["nnoremap <leader>w :w<CR>", "ok", '"space w": "workspace::Save"'],
+    ["Plug 'tpope/vim-fugitive'", "skip", "Plugin. Not supported."],
+    ["autocmd BufWritePre * :%s/\\s\\+$//e", "skip", "Autocommand. Not translated."],
+  ] },
+  emacs: { file: "~/.emacs.d/init.el", lines: [
+    ["(setq-default tab-width 2)", "ok", '"tab_size": 2', ["tab_size", 2]],
+    ["(setq display-line-numbers-type 'relative)", "ok", '"relative_line_numbers": true', ["relative_line_numbers", true]],
+    ['(global-set-key (kbd "C-c d") #\'my/devices)', "skip", "Calls your own function. Not translated."],
+    ["(use-package magit :ensure t)", "skip", "Package install. NewVim downloads nothing."],
+  ] },
+};
+P.import = () => {
+  const src = S.importSrc || "neovim", I = IMPORTS[src], done = S.importDone === src;
+  const ok = I.lines.filter((l) => l[1] === "ok").length;
+  return head("Config Import", "Reads a Vim, Neovim or Emacs config and writes NewVim's files. Lua and Lisp are read as text, never run.", "import") +
+  (S.mods.import ? `<section class="sec"><h2>From</h2>
+    <div class="pick" role="radiogroup" aria-label="Import from" style="width:fit-content">${[["vim", "Vim"], ["neovim", "Neovim"], ["emacs", "Emacs"]].map(([id, n]) => `<button role="radio" aria-checked="${src === id}" data-src="${id}" data-fid="src-${id}">${n}</button>`).join("")}</div>
+    <div class="src"><div class="srch"><span>${I.file}</span>${done ? `<span>${ok} translated, ${I.lines.length - ok} not</span>` : `<button class="btn primary" data-import="${src}" data-fid="imp-run">Import ${I.lines.length} lines</button>`}</div>
+      ${I.lines.map(([t, st, r], i) => `<div class="iline ${done ? st : ""}"><span class="n">${i + 1}</span><span class="m"></span><span class="t">${esc(t)}${done ? `<span class="r">${st === "ok" ? "→ " : ""}${esc(r)}</span>` : ""}</span></div>`).join("")}
+    </div>
+    ${done ? `<p class="small">Settings went into settings.json, bindings into keymaps/import-${src}.json. Every line that was not translated is listed above, with the reason.</p>` : ""}
+  </section>` : ejected(MODULES[6]));
+};
+
+/* ---------------- Devices (the Tailscale module), rebuilt from round 1 ---------------- */
+const REMEMBERED = { studio: [["~/code/newvim", "2 hours ago"], ["~/dotfiles", "3 days ago"]], atlas: [["/srv/site", "last week"]] };
+const freshDevices = () => [
+  { id: "studio", os: "macOS", online: true, reach: "Tailscale SSH", seen: 0 },
+  { id: "pocket", os: "iOS", online: false, last: "last seen yesterday", nohost: true, seen: 1 },
+  { id: "atlas", os: "Linux", online: false, last: "last seen 20 min ago", reach: "regular SSH, your ~/.ssh/config", seen: 2 },
+];
+const tsOK = () => S.ts === "app" || S.ts === "builtin-in";
+function sourceHTML() {
+  const li = (rank, idle, w, h, st) => `<li class="${idle ? "idle" : ""}"><span class="rank">${rank}</span><span class="w">${w}</span><span class="h">${h}</span><span class="st">${st}</span></li>`;
+  const app = {
+    app: li(1, false, "Tailscale app", "Installed and running, signed in as <span class='mono'>you@example.com</span>. Used first.", `<span class="chip ok">In use</span><button class="btn" data-say="Opened the Tailscale app." data-fid="ts-open">Open Tailscale</button>`),
+    "builtin-in": li(1, true, "Tailscale app", "Not installed, so NewVim falls back to its built-in helper.", `<button class="btn quiet" data-say="Opening tailscale.com/download in your browser." data-fid="ts-get">Get Tailscale…</button>`),
+    "builtin-out": li(1, true, "Tailscale app", "Not installed, so NewVim falls back to its built-in helper.", `<button class="btn quiet" data-say="Opening tailscale.com/download in your browser." data-fid="ts-get">Get Tailscale…</button>`),
+    stopped: li(1, false, "Tailscale app", "Installed but switched off. NewVim will not turn it on by itself.", `<span class="chip bad">Stopped</span><button class="btn primary" data-ts="start" data-fid="ts-start">Start Tailscale</button>`),
+    missing: li(1, false, "Tailscale app", "Not installed, and this build has no built-in helper.", `<span class="chip bad">Missing</span><button class="btn primary" data-say="Opening tailscale.com/download in your browser." data-fid="ts-get">Get Tailscale…</button>`),
+  }[S.ts];
+  const helper = {
+    app: li(2, true, "Built-in helper <span class='mono' style='color:var(--faint);font-size:12px'>newvim-tsnet</span>", "In “with Tailscale” builds only (adds 20.9 MB). Used only when the app is missing.", `<span class="chip">Standby</span>`),
+    "builtin-in": li(2, false, "Built-in helper <span class='mono' style='color:var(--faint);font-size:12px'>newvim-tsnet</span>", "Signed in as <span class='mono'>you@example.com</span>. Started when you opened Devices.", `<span class="chip ok">In use</span><button class="btn" data-ts="signout" data-fid="ts-out">Sign Out</button>`),
+    "builtin-out": li(2, false, "Built-in helper <span class='mono' style='color:var(--faint);font-size:12px'>newvim-tsnet</span>", "Not signed in. Sign in once with your Tailscale account.", `<span class="chip warn">Signed out</span><button class="btn primary" data-ts="signin" data-fid="ts-in">Sign In…</button>`),
+    stopped: "", missing: li(2, true, "Built-in helper", "Not in this build. The NewVim build “with Tailscale” includes it.", `<span class="chip gone">Not in build</span>`),
+  }[S.ts];
+  return `<ul class="source">${app}${helper}</ul>`;
+}
+function deviceList() {
+  if (S.asking) return `<div class="asking"><div class="bar" id="askbar">${"<i></i>".repeat(6)}</div>Asking Tailscale for your devices…</div>`;
+  if (!tsOK()) {
+    const msg = { "builtin-out": ["Sign in to the built-in helper to see which devices are online.", "Sign In…", "signin"], stopped: ["Tailscale is stopped, so NewVim cannot see your devices.", "Start Tailscale", "start"], missing: ["Without Tailscale, only devices you add by address can be reached.", "", ""] }[S.ts];
+    return `<div class="state-msg"><p>${msg[0]}</p>${msg[1] ? `<p class="sub">One step, then this list fills in.</p><button class="btn primary" data-ts="${msg[2]}" data-fid="ts-fix">${msg[1]}</button>` : ""}</div>
+      <h3 class="small" style="margin:18px 0 6px">Remembered on this Mac</h3>${Object.entries(REMEMBERED).flatMap(([d, fs]) => fs.map(([p, t]) => `<div class="f-row" style="color:var(--dim);margin-left:0;width:100%"><span><b style="font-weight:500;color:var(--silver)">${d}:</b> ${p}</span><span class="t">${t}</span></div>`)).join("")}`;
+  }
+  return `<ul class="devs" id="dlist">${S.devices.map(deviceHTML).join("")}</ul>`;
+}
+function deviceHTML(d) {
+  const open = S.open === d.id;
+  const meta = d.online ? `${d.os}, ${d.reach}` : `${d.os}, offline, ${d.last}`;
+  return `<li class="device${d.online ? " on" : ""}${open ? " open" : ""}${d.fresh ? " fresh" : ""}" data-id="${d.id}">
+    <span class="sweep"></span>
+    <button class="d-btn" aria-expanded="${open}" data-dev="${d.id}" data-fid="dev-${d.id}">${DIA}<span><span class="d-name">${d.id}</span><span class="d-meta">${meta}</span></span>
+      <span class="d-state"><span class="chip ok fresh-tag">Just online</span>${d.nohost ? `<span class="chip gone">Can't host</span>` : `<span class="chip">${d.online ? "Online" : "Offline"}</span>`}${CHEV}</span></button>
+    ${open ? `<div class="dpanel">${devPanel(d)}</div>` : ""}</li>`;
+}
+function devPanel(d) {
+  const mem = REMEMBERED[d.id] || [];
+  if (d.nohost) return `<p class="off-note">${d.id} runs iOS, which cannot host a NewVim server. It stays listed so you know it is on your tailnet.</p>`;
+  if (!d.online) return `<p class="off-note">${d.id} is offline. Wake it and it moves up on its own.</p>${mem.map(([p, t]) => `<div class="f-row" style="color:var(--dim)">${p}<span class="t">${t}</span></div>`).join("")}`;
+  if (S.conn && S.conn.id === d.id) {
+    const c = S.conn, plat = d.os === "macOS" ? "macOS arm64" : "Linux x86_64";
+    const steps = ["Connecting over SSH…", `Copying newvim-remote-server (${plat}), only if missing or a different version…`, `Starting NewVim on ${d.id}…`];
+    if (c.step >= 3) return `<p class="conn ok" style="color:var(--green)">Opened ${esc(d.id)}:${esc(c.path)} in a new window.</p>`;
+    return `<div class="conn"><ol>${steps.map((s, i) => `<li class="${i < c.step ? "done" : i === c.step ? "now" : ""}"><span class="b"></span>${s}</li>`).join("")}</ol><button class="btn quiet" data-cancel data-fid="cancel">Cancel <kbd>esc</kbd></button></div>`;
+  }
+  return `${mem.length ? `<h3>Remembered</h3>${mem.map(([p, t]) => `<button class="f-row" data-openf="${esc(p)}" data-fid="fo-${d.id}-${esc(p)}">${p}<span class="t">${t}</span></button>`).join("")}` : ""}
+    <form class="prompt" data-go="${d.id}"><label class="u" for="in-${d.id}">you@${d.id}:</label><input id="in-${d.id}" value="~" spellcheck="false" autocomplete="off" data-fid="in-${d.id}"><kbd>↩ Open</kbd></form>`;
+}
+P.tailscale = () => {
+  if (!S.mods.tailscale) return head("Tailscale / Devices", "Open folders on your other machines over your own tailnet.", "tailscale") + ejected(MODULES[3]);
+  return head("Tailscale / Devices", "Open folders on your other machines over your own tailnet. Nothing asks Tailscale until this panel is open.", "tailscale") +
+  `<section class="sec"><h2>Tailscale source <small>installed app first, built-in helper second</small></h2>${sourceHTML()}</section>
+   <section class="sec"><h2>Your devices <small>${tsOK() && S.asked ? `${S.devices.filter((x) => x.online).length} of ${S.devices.length} online, online first` : "sample data"}</small></h2>
+     <div id="devbox">${deviceList()}</div>
+     <form class="addrow" id="addform"><label class="prompt"><span class="u">ssh</span><input id="addin" placeholder="you@host or a tailnet name" spellcheck="false" autocomplete="off" aria-label="Device address" data-fid="addin" style="padding-left:8px"></label><button class="btn" data-fid="addbtn">Add by Address</button></form>
+   </section>
+   <section class="sec"><h2>Server program <small>copied over SSH, never downloaded</small></h2>
+     <p class="lede">The first time you open a folder on a device, NewVim copies <span class="mono">newvim-remote-server</span> there from this Mac.</p>
+     <ul class="paths">
+       <li><span class="p plat">macOS arm64<span class="s">On this Mac. Used for studio.</span></span><span class="chip ok">Ready</span></li>
+       <li><span class="p plat">Linux x86_64<span class="s">On this Mac. Used for atlas.</span></span><span class="chip ok">Ready</span></li>
+       <li style="align-items:start"><span class="p plat">Linux arm64<span class="s">Not on this Mac, so NewVim cannot open folders on an arm64 Linux device yet. Build it once:</span>
+         <span class="cmdline"><code id="buildcmd">cargo build --release -p newvim-remote-server --target aarch64-unknown-linux-gnu</code><button class="btn" data-copy data-fid="copy">Copy</button></span></span><span class="chip bad">Missing</span></li>
+       <li><span class="p" style="font-family:var(--sans)">Client and server must match<span class="s">A device with an older server gets this Mac's copy on the next connect. Mixed versions never run together.</span></span><span class="chip line">0.81.0</span></li>
+     </ul></section>
+   <section class="sec"><h2>Host keys</h2><ul class="paths">
+     <li><span class="p" style="font-family:var(--sans)">Tailscale SSH devices<span class="s">Keys are pinned from Tailscale's own record of each device. A changed key is refused, with both keys shown.</span></span><span class="chip ok">Pinned</span></li>
+     <li><span class="p" style="font-family:var(--sans)">Regular SSH devices<span class="s">Checked against your <span class="mono">~/.ssh/known_hosts</span>, the same as the ssh command.</span></span><button class="btn quiet" data-say="Revealed ~/.ssh/known_hosts in Finder." data-fid="kh">Show in Finder</button></li>
+   </ul></section>`;
+};
+
+/* ---------------- render ---------------- */
+const TITLES = Object.fromEntries([...CORE, ...MODULES].map((x) => [x.id, x.name]));
+function renderPanel() {
+  const fid = document.activeElement?.dataset?.fid;
+  const scroll = $("#panel").scrollTop;
+  $("#panel").innerHTML = P[S.panel]();
+  $("#panel").scrollTop = scroll;
+  $("#crumb").textContent = TITLES[S.panel];
+  $$(".slot").forEach((s) => s.setAttribute("aria-current", s.dataset.p === S.panel));
+  if (fid) $(`[data-fid="${CSS.escape(fid)}"]`)?.focus();
+  if (S.asking) animateBar();
+}
+function animateBar() {
+  let k = 0;
+  const t = setInterval(() => { const bars = $$("#askbar i"); if (!bars.length) return clearInterval(t); bars.forEach((b, j) => b.classList.toggle("on", j === k % 6)); k++; }, 70);
+}
+function go(p, focusPanel) {
+  if (!P[p]) return false;
+  const changed = S.panel !== p;
+  S.panel = p;
+  if (changed) $("#panel").scrollTop = 0;
+  renderPanel();
+  if (p === "tailscale" && S.mods.tailscale && !S.asked && !S.asking) askTailscale();
+  if (focusPanel) $(`[data-fid="rack-${p}"]`)?.focus();
+  return true;
+}
+
+/* ---------------- Tailscale behaviour ---------------- */
+const now = () => new Date().toTimeString().slice(0, 5);
+function askTailscale() {
+  S.timers.forEach(clearTimeout); S.timers = [];
+  S.asking = true; S.open = null; S.conn = null; renderPanel(); say(S.ts.startsWith("builtin") ? "Starting newvim-tsnet…" : "Asking Tailscale for your devices…");
+  if (S.ts !== "missing" && S.ts !== "stopped") { S.procs++; S.tsRan = now(); }
+  later(() => {
+    S.asking = false; S.asked = true;
+    if (!tsOK()) { renderPanel(); say({ "builtin-out": "The built-in helper is not signed in.", stopped: "Tailscale is stopped. NewVim will not start it for you.", missing: "Tailscale is not installed." }[S.ts], true); return; }
+    S.devices = freshDevices(); sortDevices(); renderPanel();
+    say("studio is online. pocket and atlas are offline.");
+    later(wake, 2000);
+  }, 700);
+}
+function sortDevices() { S.devices.sort((a, b) => (b.online - a.online) || (a.online ? a.id.localeCompare(b.id) : a.seen - b.seen)); }
+function wake() {
+  const a = S.devices.find((d) => d.id === "atlas");
+  if (!a || a.online || S.panel !== "tailscale") return;
+  const before = new Map($$("#dlist .device").map((el) => [el.dataset.id, el.getBoundingClientRect().top]));
+  a.online = true; a.fresh = true; sortDevices(); renderPanel();
+  if (!reduce) $$("#dlist .device").forEach((el) => {
+    const dy = (before.get(el.dataset.id) ?? 0) - el.getBoundingClientRect().top;
+    if (dy) el.animate([{ transform: `translateY(${dy}px)` }, { transform: "none" }], { duration: 620, easing: "cubic-bezier(.16,1,.3,1)" });
+  });
+  const li = $(`#dlist [data-id="atlas"]`);
+  if (li && !reduce) li.classList.add("sweeping");
+  say("atlas came online.");
+}
+function startConn(id, path) {
+  S.conn = { id, path, step: 0 }; renderPanel(); $(`[data-fid="cancel"]`)?.focus();
+  say(`Opening ${id}:${path}`);
+  const tick = () => {
+    if (!S.conn || S.conn.id !== id) return;
+    S.conn.step++;
+    if (S.conn.step === 2) S.remote = id;
+    renderPanel();
+    if (S.conn.step >= 3) { say(`Opened ${id}:${path} in a new window. newvim-remote-server runs on ${id}.`); later(() => { if (S.conn?.id === id) { S.conn = null; renderPanel(); } }, 2400); return; }
+    $(`[data-fid="cancel"]`)?.focus();
+    later(tick, 650);
+  };
+  later(tick, 650);
+}
+
+/* ---------------- command line ---------------- */
+const COMMANDS = [
+  ...Object.keys(DEF).filter((k) => !DEF[k].dis).map((k) => ({ cmd: `set ${keyLabel(k)}=`, k, d: DEF[k].lb })),
+  ...MODULES.map((m) => ({ cmd: `module ${m.id} ${S.mods[m.id] ? "off" : "on"}`, mod: m.id, d: `${m.mb} MB. ${m.sum}` })),
+  ...["standard", "vim", "helix", "emacs"].map((s) => ({ cmd: `style ${s}`, d: `Editing style: ${s}` })),
+  { cmd: "devices", d: "Open Tailscale / Devices. Asks Tailscale now." },
+  { cmd: "ledger", d: "Nothing phones home: what could touch the network" },
+  { cmd: "import neovim", d: "Import ~/.config/nvim/init.lua" },
+  { cmd: "import vim", d: "Import ~/.vimrc" },
+  { cmd: "import emacs", d: "Import ~/.emacs.d/init.el" },
+  { cmd: "keys", d: "Style & keys: practice buffer and recording" },
+  { cmd: "files", d: "Where settings.json and keymap.json live" },
+  { cmd: "edit keymap.json", d: "Show keymap.json beside the panel" },
+  { cmd: "w", d: "Write. (Already done: every change is written.)" },
+];
+let sugg = [], sel = -1, typed = "";
+function suggestions(q) {
+  q = q.trim().replace(/^:/, "").toLowerCase();
+  const live = COMMANDS.map((c) => c.mod ? { ...c, cmd: `module ${c.mod} ${S.mods[c.mod] ? "off" : "on"}` } : c);
+  if (!q) return live.filter((c) => ["set tab_size=", "module org off", "style helix", "devices", "ledger", "import neovim"].includes(c.cmd) || c.cmd.startsWith("module org"));
+  const words = q.split(/\s+/);
+  const score = (c) => {
+    const hay = (c.cmd + " " + c.d).toLowerCase();
+    if (c.cmd.toLowerCase().startsWith(q)) return 3;
+    if (words.every((w) => hay.includes(w.replace(/=.*/, "")))) return 1;
+    return 0;
+  };
+  return live.map((c) => [score(c), c]).filter((x) => x[0]).sort((a, b) => b[0] - a[0]).slice(0, 7).map((x) => x[1]);
+}
+function showSugg() {
+  const ul = $("#sugg"), q = $("#cmdin").value;
+  sugg = suggestions(typed);
+  ul.innerHTML = sugg.length ? sugg.map((c, i) => `<li role="option" id="sg-${i}" aria-selected="${i === sel}" data-i="${i}"><span class="c">:${esc(c.cmd)}</span><span class="d">${esc(c.d)}</span><span class="v">${c.k ? esc(JSON.stringify(S.set[c.k])) : c.mod ? (S.mods[c.mod] ? "in" : "out") : ""}</span></li>`).join("")
+    : `<li><span class="empty">No setting or command matches “${esc(q)}”. Enter runs it anyway.</span></li>`;
+  ul.classList.add("show"); $("#cmdin").setAttribute("aria-expanded", "true");
+  $("#cmdin").setAttribute("aria-activedescendant", sel >= 0 ? `sg-${sel}` : "");
+}
+function hideSugg() { $("#sugg").classList.remove("show"); $("#cmdin").setAttribute("aria-expanded", "false"); sel = -1; }
+let returnFocus = null;
+function openCmd(prefill = "") {
+  if (document.activeElement !== $("#cmdin")) returnFocus = document.activeElement;
+  $("#cmdin").value = prefill; typed = prefill; $("#cmdin").focus(); showSugg(); setMode();
+}
+function leaveCmd() { $("#cmdin").value = ""; typed = ""; hideSugg(); (returnFocus && returnFocus.isConnected ? returnFocus : $(`[data-fid="rack-${S.panel}"]`))?.focus(); setMode(); }
+
+function run(line) {
+  const s = line.trim().replace(/^:+/, "");
+  if (!s) return true;
+  let m;
+  if ((m = s.match(/^se(?:t)?\s+(no)?([\w.]+)\s*(?:([+-]?=)\s*(.*))?$/i))) {
+    let [, no, name, op, val] = m;
+    name = name.replace(/^languages\.(\w+)\.enable_language_server$/i, "lsp.$1");
+    let k = resolveKey(name);
+    if (!k && /^lsp\./i.test(name)) k = Object.keys(DEF).find((x) => x.toLowerCase() === name.toLowerCase());
+    if (!k && no === undefined && /^no/i.test(name)) { k = resolveKey(name.slice(2)); no = "no"; }
+    if (k && /^(nowrap|wrap)$/i.test((no || "") + name)) return applySet("soft_wrap", no ? "none" : "editor_width");
+    if (!k) return fail(`E518: Unknown option: ${name}`);
+    go(DEF[k].p);
+    if (no) return applySet(k, false);
+    if (op === undefined) {
+      if (DEF[k].t === "bool") return applySet(k, true);
+      say(`${k}=${JSON.stringify(S.set[k])}  (settings.json line ${lineOf(k)})`); S.hot = k; renderFile(); renderPanel(); return true;
+    }
+    if (op !== "=" && DEF[k].t === "int") val = String(S.set[k] + (op === "+=" ? 1 : -1) * Number(val));
+    return applySet(k, val.replace(/^"(.*)"$/, "$1"));
+  }
+  if ((m = s.match(/^(?:module|mod)\s+(\w+)\s+(on|off|in|out)$/i))) { const ok = setModule(m[1].toLowerCase(), /on|in/i.test(m[2])); if (ok) go(m[1].toLowerCase()); return ok; }
+  if ((m = s.match(/^(insert|eject)\s+(\w+)$/i))) { const ok = setModule(m[2].toLowerCase(), m[1].toLowerCase() === "insert"); if (ok) go(m[2].toLowerCase()); return ok; }
+  if ((m = s.match(/^style\s+(\w+)$/i))) { go("keys"); return setStyle(m[1].toLowerCase()); }
+  if (/^(devices|tailscale)$/i.test(s)) { if (!S.mods.tailscale) return fail("Tailscale / Devices is ejected. :module tailscale on"); go("tailscale"); say("Devices open. NewVim asks Tailscale now, and not before."); return true; }
+  if (/^(ledger|network|privacy|nothing phones home)$/i.test(s)) { go("ledger"); say("Nothing phones home: every way out, and its state."); return true; }
+  if ((m = s.match(/^import\s+(vim|neovim|nvim|emacs)$/i))) { const src = m[1].toLowerCase().replace("nvim", "neovim"); if (!S.mods.import) return fail("Config Import is ejected. :module import on"); S.importSrc = src; go("import"); return doImport(src); }
+  if (/^e(?:dit)?\s+keymap(\.json)?$/i.test(s)) { S.file = "keymap"; renderFile(); say("keymap.json is beside the panel."); return true; }
+  if (/^e(?:dit)?\s+settings(\.json)?$/i.test(s)) { S.file = "settings"; renderFile(); say("settings.json is beside the panel."); return true; }
+  if (/^w(q|all|a)?!?$/i.test(s)) { say("Nothing to write: every change was written to the file the moment you made it."); return true; }
+  if (/^q(uit)?!?$/i.test(s)) { say("Settings is a tab. ⌘W closes it; nothing is lost, it is all in the files."); return true; }
+  const p = Object.keys(TITLES).find((id) => id === s.toLowerCase() || TITLES[id].toLowerCase() === s.toLowerCase());
+  if (p) { go(p); return true; }
+  if (sugg.length) { const c = sugg[0]; if (!c.cmd.endsWith("=")) return run(c.cmd); openCmd(c.cmd); return "keep"; }
+  return fail(`E492: Not an editor command: ${s}`);
+}
+function doImport(src) {
+  if (S.broken) return fail("settings.json has a mistake. Fix it first.");
+  S.importDone = src; S.importSrc = src; S.imported = true;
+  const I = IMPORTS[src];
+  let last = null;
+  I.lines.forEach((l) => { if (l[3]) { S.set[l[3][0]] = l[3][1]; last = l[3][0]; } });
+  if (last) wrote(last, I.lines.filter((l) => l[3]).map((l) => `"${l[3][0]}": ${l[3][1]}`).join(", "));
+  renderPanel();
+  const ok = I.lines.filter((l) => l[1] === "ok").length;
+  say(`Imported ${ok} of ${I.lines.length} lines from ${I.file}. ${I.lines.length - ok} not translated, each listed with why.`);
+  return true;
+}
+
+$("#cmdin").addEventListener("input", (e) => { typed = e.target.value; sel = -1; showSugg(); });
+$("#cmdin").addEventListener("focus", () => { setMode(); showSugg(); });
+$("#cmdin").addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("#cmdin")) { hideSugg(); setMode(); } }, 120));
+$("#cmdin").addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return leaveCmd(); }
+  if (e.key === "Tab" || e.key === "ArrowDown" || e.key === "ArrowUp") {
+    if (!sugg.length) return;
+    e.preventDefault();
+    const back = e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey);
+    sel = back ? (sel <= 0 ? sugg.length - 1 : sel - 1) : (sel + 1) % sugg.length;
+    $("#cmdin").value = sugg[sel].cmd;
+    const ul = $("#sugg"); $$("li", ul).forEach((li, i) => li.setAttribute("aria-selected", i === sel));
+    $("#cmdin").setAttribute("aria-activedescendant", `sg-${sel}`);
+  }
+});
+$("#cmdform").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("#cmdin").value;
+  const r = run(v);
+  if (r === "keep") return;
+  $("#cmdin").value = ""; typed = "";
+  if (r) { hideSugg(); returnFocus = null; $("#cmdin").blur(); $(`[data-fid="rack-${S.panel}"]`)?.focus(); }
+  else showSugg();
+  setMode();
+});
+$("#sugg").addEventListener("mousedown", (e) => {
+  const li = e.target.closest("[data-i]"); if (!li) return;
+  e.preventDefault();
+  const c = sugg[+li.dataset.i];
+  if (c.cmd.endsWith("=")) { $("#cmdin").value = c.cmd; typed = c.cmd; showSugg(); }
+  else { $("#cmdin").value = c.cmd; $("#cmdform").requestSubmit(); }
+});
+
+function setMode() {
+  const m = $("#mode");
+  const inCmd = document.activeElement === $("#cmdin");
+  const inBuf = document.activeElement?.id === "buffer";
+  let t = "Normal", c = "";
+  if (inCmd) { t = "Command"; c = "cmd"; }
+  else if (S.rec !== null && S.rec !== undefined) { t = "Record"; c = "sel"; }
+  else if (inBuf) { const st = style(); if (st === "standard" || st === "emacs" || S.buf.ins) { t = "Insert"; c = "ins"; } else if (S.buf.sel) { t = "Select"; c = "sel"; } }
+  m.textContent = t; m.className = "mode " + c;
+}
+
+/* ---------------- practice buffer keys ---------------- */
+function bufferKey(e) {
+  const b = S.buf, st = style(), line = () => buffer[b.r];
+  const clampC = () => { b.c = Math.max(0, Math.min(b.c, Math.max(0, line().length - (b.ins ? 0 : 1)))); };
+  const nextWord = () => { const m = /\W*\w+|\W+/y; const s = line(); let i = b.c; const re = /\w+/g; re.lastIndex = i + 1; const f = re.exec(s); return f ? [f.index, f.index + f[0].length] : [s.length - 1, s.length]; };
+  const prevWord = () => { const s = line().slice(0, b.c); const m = s.match(/\w+\W*$/); return m ? m.index : 0; };
+  let k = e.key, handled = true;
+  const label = (e.ctrlKey ? "C-" : "") + (e.metaKey ? "⌘" : "") + (k === " " ? "space" : k);
+  if (b.wk) { const opts = WK[st][b.wk][1]; const hit = opts.find(([key]) => key === k || key === label || key.toLowerCase() === ("⌘" + k).toLowerCase() || key === "C-" + k); b.wk = null; b.last = hit ? `${label}: ${hit[1]}` : `${label}: nothing`; if (hit && hit[1].startsWith("Devices")) { renderPanel(); return run("devices"); } if (hit && hit[1] === "First line") { b.r = 0; b.c = 0; } return finish(); }
+  const move = (dr, dc) => { b.r = Math.max(0, Math.min(buffer.length - 1, b.r + dr)); b.c += dc; clampC(); b.sel = null; };
+  if (k === "ArrowLeft") move(0, -1); else if (k === "ArrowRight") move(0, 1); else if (k === "ArrowUp") move(-1, 0); else if (k === "ArrowDown") move(1, 0);
+  else if (st === "emacs") {
+    if (e.ctrlKey && k === "f") move(0, 1); else if (e.ctrlKey && k === "b") move(0, -1); else if (e.ctrlKey && k === "n") move(1, 0); else if (e.ctrlKey && k === "p") move(-1, 0);
+    else if (e.ctrlKey && k === "x") b.wk = "C-x";
+    else if (k.length === 1 && !e.metaKey && !e.ctrlKey) { buffer[b.r] = line().slice(0, b.c) + k + line().slice(b.c); b.c++; }
+    else if (k === "Backspace") { if (b.c > 0) { buffer[b.r] = line().slice(0, b.c - 1) + line().slice(b.c); b.c--; } }
+    else handled = false;
+  } else if (st === "standard") {
+    if (e.metaKey && k.toLowerCase() === "k") b.wk = "⌘K";
+    else if (k.length === 1 && !e.metaKey && !e.ctrlKey) { buffer[b.r] = line().slice(0, b.c) + k + line().slice(b.c); b.c++; }
+    else if (k === "Backspace") { if (b.c > 0) { buffer[b.r] = line().slice(0, b.c - 1) + line().slice(b.c); b.c--; } }
+    else handled = false;
+  } else if (b.ins) {
+    if (k === "Escape") { b.ins = false; b.c = Math.max(0, b.c - 1); }
+    else if (k.length === 1 && !e.metaKey && !e.ctrlKey) { buffer[b.r] = line().slice(0, b.c) + k + line().slice(b.c); b.c++; }
+    else if (k === "Backspace") { if (b.c > 0) { buffer[b.r] = line().slice(0, b.c - 1) + line().slice(b.c); b.c--; } }
+    else handled = false;
+  } else {
+    if (e.metaKey || e.ctrlKey) handled = false;
+    else if (k === "h") move(0, -1); else if (k === "l") move(0, 1); else if (k === "j") move(1, 0); else if (k === "k") move(-1, 0);
+    else if (k === "w") { const [a, z] = nextWord(); if (st === "helix") { b.sel = [a, z]; b.c = z - 1; } else { b.c = a; b.sel = null; } }
+    else if (k === "b") { b.c = prevWord(); b.sel = null; }
+    else if (k === "0") { b.c = 0; b.sel = null; } else if (k === "$") { b.c = line().length - 1; b.sel = null; }
+    else if (k === "i") { b.ins = true; if (b.sel) { b.c = b.sel[0]; b.sel = null; } }
+    else if (k === "a") { b.ins = true; b.c++; }
+    else if (k === "x" || (k === "d" && st === "helix" && b.sel)) { const [a, z] = b.sel || [b.c, b.c + 1]; buffer[b.r] = line().slice(0, a) + line().slice(z); b.c = a; b.sel = null; clampC(); }
+    else if (k === " " || k === "g") b.wk = k;
+    else if (k === ":") { e.preventDefault(); openCmd(); return; }
+    else if (k === "Escape") { b.sel = null; handled = false; }
+    else handled = false;
+  }
+  if (!handled) return false;
+  b.last = label;
+  return finish();
+  function finish() { e.preventDefault(); e.stopPropagation(); renderPanel(); $("#buffer")?.focus(); setMode(); return true; }
+}
+
+/* ---------------- key playground ---------------- */
+function playKey(e) {
+  if (["Shift", "Meta", "Control", "Alt"].includes(e.key)) return;
+  e.preventDefault(); e.stopPropagation();
+  const combo = (e.ctrlKey ? "⌃" : "") + (e.altKey ? "⌥" : "") + (e.shiftKey && e.key.length > 1 ? "⇧" : "") + (e.metaKey ? "⌘" : "") + (e.key === " " ? "Space" : e.key.length === 1 ? e.key.toUpperCase() : e.key);
+  const mine = S.keymap.find((b) => pretty(b.key) === combo);
+  const T = { "⌘S": ["Save", "built-in macOS keymap"], "⌘,": ["Open Settings", "built-in macOS keymap"], "⌘P": ["Find file", "built-in macOS keymap"], "⌘T": ["New tab", "Tabs module"], "⌘W": ["Close tab", "Tabs module"], "Space": [style() === "vim" || style() === "helix" ? "Leader, then which-key" : "Insert a space", style() === "vim" ? "Vim & Helix module (keymaps/vim.json)" : "built-in"], "J": ["Down one line in normal mode", "Vim & Helix module"], "⌘⇧A": ["Org agenda", "Org module"] };
+  const hit = mine ? [mine.label, `keymap.json line ${lineOf("bind." + mine.act)}, yours`] : T[combo];
+  S.play = { k: combo, a: hit ? hit[0] : "Nothing is bound to this here.", w: hit ? `Bound in ${hit[1]}` : "Free. Record it in Style & keys to use it." };
+  renderPanel(); $("#play")?.focus();
+}
+
+/* ---------------- record a binding ---------------- */
+function recordKey(e) {
+  if (["Shift", "Meta", "Control", "Alt"].includes(e.key)) return true;
+  e.preventDefault(); e.stopPropagation();
+  const i = S.rec; S.rec = null;
+  if (e.key === "Escape") { renderPanel(); $(`[data-fid="rec-${i}"]`)?.focus(); say("Recording cancelled. Nothing was written."); setMode(); return true; }
+  const parts = [e.ctrlKey && "ctrl", e.altKey && "alt", e.shiftKey && "shift", e.metaKey && "cmd"].filter(Boolean);
+  const key = [...parts, e.key === " " ? "space" : e.key.toLowerCase()].join("-");
+  const b = S.keymap[i];
+  const clash = S.keymap.find((x, j) => j !== i && x.key === key);
+  if (clash) { renderPanel(); $(`[data-fid="rec-${i}"]`)?.focus(); setMode(); return fail(`${pretty(key)} is already ${clash.label}. Nothing was written.`); }
+  b.key = key;
+  wrote("bind." + b.act, `"${key}": "${b.act}"`);
+  say(`${b.label} is now ${pretty(key)}. Written to keymap.json line ${lineOf("bind." + b.act)}.`);
+  renderPanel(); $(`[data-fid="rec-${i}"]`)?.focus(); setMode();
+  return true;
+}
+
+/* ---------------- events ---------------- */
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, [data-p]");
+  if (!t) return;
+  const d = t.dataset;
+  if (d.p && !t.classList.contains("ftab")) return go(d.p);
+  if (d.tog) return applySet(d.tog, t.getAttribute("aria-checked") !== "true");
+  if (d.step) { const k = d.step; return applySet(k, S.set[k] + (+d.d) * (DEF[k].step || 1)); }
+  if (d.pick) return applySet(d.pick, d.v);
+  if (d.jump) { S.file = "settings"; S.hot = d.jump; renderFile(true); renderPanel(); return say(`${d.jump} is on settings.json line ${lineOf(d.jump)}.`); }
+  if (d.style) return setStyle(d.style);
+  if (d.mod) { const ok = setModule(d.mod, d.on === "1"); if (ok) { renderPanel(); $(`[data-fid="mod-btn"]`)?.focus(); } return; }
+  if (d.file) { S.file = d.file; renderFile(); return; }
+  if (d.say) return say(d.say);
+  if (d.break !== undefined) {
+    S.broken = d.break === "1"; S.file = "settings"; renderFile(); renderPanel();
+    return S.broken ? say(`settings.json line ${lineOf("tab_size") + 1}: expected , after "tab_size". Not applied; the previous settings stay.`, true) : (wrote("tab_size", lineText("tab_size")), say("settings.json parses again. Applied."));
+  }
+  if (d.rec !== undefined) { const i = +d.rec; S.rec = S.rec === i ? null : i; renderPanel(); $(`[data-fid="rec-${i}"]`)?.focus(); setMode(); if (S.rec !== null) say(`Press the new keys for ${S.keymap[i].label}. Escape cancels.`); return; }
+  if (d.src) { S.importSrc = d.src; return renderPanel(); }
+  if (d.import) return doImport(d.import);
+  if (d.dev) { const dv = S.devices.find((x) => x.id === d.dev); if (dv) dv.fresh = false; if (S.conn && S.conn.id !== d.dev) S.conn = null; S.open = S.open === d.dev ? null : d.dev; return renderPanel(); }
+  if (d.openf) return startConn(t.closest(".device").dataset.id, d.openf);
+  if ("cancel" in d) { const id = S.conn?.id; S.conn = null; renderPanel(); $(`[data-fid="dev-${id}"]`)?.focus(); return say(`Cancelled opening on ${id}.`); }
+  if (d.ts) {
+    const next = { signin: "builtin-in", signout: "builtin-out", start: "app" }[d.ts];
+    S.ts = next; $(`#seg input[value="${next}"]`).checked = true;
+    say({ signin: "Signed in to your tailnet.", signout: "Signed out of the built-in helper.", start: "Tailscale started." }[d.ts]);
+    return askTailscale();
+  }
+  if ("copy" in d) { navigator.clipboard?.writeText($("#buildcmd").textContent).catch(() => {}); return say("Build command copied."); }
+});
+document.addEventListener("input", (e) => {
+  const k = e.target.dataset?.str;
+  if (k) { clearTimeout(e.target._t); e.target._t = setTimeout(() => applySet(k, e.target.value), 500); }
+});
+document.addEventListener("submit", (e) => {
+  if (e.target.id === "cmdform") return;
+  e.preventDefault();
+  if (e.target.dataset.go) return startConn(e.target.dataset.go, e.target.querySelector("input").value.trim() || "~");
+  if (e.target.id === "addform") {
+    const v = $("#addin").value.trim(); if (!v) return say("Type an address like you@host.", true);
+    const host = v.split("@").pop();
+    if (!S.asked || !tsOK()) { S.asked = true; S.devices = S.devices.length ? S.devices : []; }
+    S.devices.push({ id: host, os: "Linux", online: true, reach: "regular SSH, your ~/.ssh/config", seen: 9 });
+    sortDevices(); S.open = host; renderPanel(); $(`[data-fid="dev-${host}"]`)?.focus();
+    say(`Added ${host}. Its host key is checked against ~/.ssh/known_hosts on first connect.`);
+  }
+});
+document.addEventListener("focusin", (e) => {
+  const li = e.target.closest?.(".device.fresh");
+  if (li) { const d = S.devices.find((x) => x.id === li.dataset.id); if (d) d.fresh = false; li.classList.remove("fresh"); }
+  setMode();
+});
+document.addEventListener("mouseover", (e) => {
+  const li = e.target.closest?.(".device.fresh");
+  if (li) { const d = S.devices.find((x) => x.id === li.dataset.id); if (d) d.fresh = false; li.classList.remove("fresh"); }
+});
+document.addEventListener("focusout", () => setTimeout(setMode, 0));
+
+document.addEventListener("keydown", (e) => {
+  const a = document.activeElement;
+  if (S.rec !== null && S.rec !== undefined && a !== $("#cmdin")) { recordKey(e); return; }
+  if (a?.id === "buffer" && bufferKey(e)) return;
+  if (a?.id === "play" && e.key !== "Escape" && e.key !== "Tab") return playKey(e);
+  const typing = a && (a.tagName === "INPUT" || a.isContentEditable);
+  if (!typing && e.key === ":" ) { e.preventDefault(); return openCmd(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && a?.id !== "buffer") { e.preventDefault(); return openCmd(); }
+  if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "d") { e.preventDefault(); return run("devices"); }
+  if (e.key === "Escape") {
+    if (S.conn) { const id = S.conn.id; S.conn = null; renderPanel(); $(`[data-fid="dev-${id}"]`)?.focus(); return say(`Cancelled opening on ${id}.`); }
+    if (S.open) { const id = S.open; S.open = null; renderPanel(); return $(`[data-fid="dev-${id}"]`)?.focus(); }
+    if (a?.id === "play" || a?.id === "buffer" || $("#panel").contains(a)) return $(`[data-fid="rack-${S.panel}"]`)?.focus();
+  }
+  if (typing) return;
+  // the rack: arrows move and open, e ejects or inserts, Right or Enter goes into the panel
+  if (a?.classList.contains("slot")) {
+    const slots = $$(".slot"), i = slots.indexOf(a);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      const n = slots[(i + (e.key === "ArrowDown" ? 1 : -1) + slots.length) % slots.length];
+      go(n.dataset.p); $(`[data-fid="rack-${n.dataset.p}"]`)?.focus(); return;
+    }
+    if (e.key === "ArrowRight") { e.preventDefault(); const f = $("#panel button, #panel input, #panel [tabindex='0']"); return f?.focus(); }
+    if (e.key.toLowerCase() === "e") { const m = MODULES.find((x) => x.id === a.dataset.p); if (m) { e.preventDefault(); setModule(m.id, !S.mods[m.id]); go(m.id); $(`[data-fid="rack-${m.id}"]`)?.focus(); } return; }
+  }
+  if (e.key === "ArrowLeft" && $("#panel").contains(a) && !a.closest(".pick, .styles")) { e.preventDefault(); return $(`[data-fid="rack-${S.panel}"]`)?.focus(); }
+  // radio groups: arrows move the choice
+  const grp = a?.closest(".pick, .styles");
+  if (grp && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
+    e.preventDefault();
+    const items = $$("[role=radio]", grp), i = items.indexOf(a);
+    const n = items[(i + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length];
+    n.focus(); n.click(); $(`[data-fid="${CSS.escape(n.dataset.fid)}"]`)?.focus();
+  }
+  if (e.key.toLowerCase() === "e" && $("#panel").contains(a) && !grp) { const b = $(`[data-fid="mod-btn"]`); if (b) { e.preventDefault(); b.click(); } }
+});
+$("#code").addEventListener("click", () => {});
+$("#seg").addEventListener("change", (e) => {
+  S.timers.forEach(clearTimeout); S.timers = [];
+  Object.assign(S, { ts: e.target.value, asked: false, asking: false, devices: [], open: null, conn: null });
+  if (S.panel === "tailscale" && S.mods.tailscale) askTailscale(); else { renderPanel(); say("Tailscale source changed. Open Devices to ask it."); }
+});
+
+renderRack(); renderPanel(); renderFile(); setMode();
+$(`[data-fid="rack-editor"]`).focus();
+</script>
+</body>
+</html>

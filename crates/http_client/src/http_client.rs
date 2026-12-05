@@ -337,6 +337,7 @@ impl HttpClient for BlockedHttpClient {
         &self,
         _req: Request<AsyncBody>,
     ) -> BoxFuture<'static, anyhow::Result<Response<AsyncBody>>> {
+        newvim_ledger::record_refused_request();
         Box::pin(async {
             Err(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
@@ -452,5 +453,24 @@ impl HttpClient for FakeHttpClient {
 
     fn as_fake(&self) -> &FakeHttpClient {
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui::AppContext as _;
+
+    #[gpui::test]
+    async fn blocked_request_is_counted_in_the_ledger(cx: &mut gpui::TestAppContext) {
+        let client: Arc<dyn HttpClient> = Arc::new(BlockedHttpClient::new());
+        let before = newvim_ledger::refused_requests();
+
+        let response = cx
+            .background_spawn(client.get("https://example.com", AsyncBody::empty(), false))
+            .await;
+
+        assert!(response.is_err());
+        assert!(newvim_ledger::refused_requests() > before);
     }
 }

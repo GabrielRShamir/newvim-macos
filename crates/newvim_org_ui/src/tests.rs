@@ -180,3 +180,53 @@ async fn agenda_lists_every_org_file_in_the_folder(cx: &mut TestAppContext) {
     titles.sort();
     assert_eq!(titles, ["Elsewhere", "Here"]);
 }
+
+#[gpui::test]
+async fn agenda_stays_beside_the_editor_and_follows_saved_changes(cx: &mut TestAppContext) {
+    let (editor, cx) = open("notes.org", "* TODO Here\n", cx).await;
+    cx.dispatch_action(Agenda);
+    cx.run_until_parked();
+
+    let workspace = editor
+        .read_with(cx, |editor, _| editor.workspace())
+        .unwrap();
+    let page = workspace.read_with(cx, |workspace, cx| {
+        workspace
+            .items_of_type::<agenda::AgendaPage>(cx)
+            .next()
+            .unwrap()
+    });
+    // Opened in its own pane to the right; the editor stays where it was.
+    workspace.read_with(cx, |workspace, _| {
+        assert_eq!(workspace.panes().len(), 2);
+        assert_ne!(workspace.pane_for(&editor), workspace.pane_for(&page));
+    });
+
+    // A save on disk updates the agenda without pressing Refresh.
+    let fs = workspace.read_with(cx, |workspace, cx| {
+        workspace.project().read(cx).fs().clone()
+    });
+    fs.atomic_write(
+        PathBuf::from(path!("/notes/other.org")),
+        "* TODO Elsewhere\n* TODO Added\n".into(),
+    )
+    .await
+    .unwrap();
+    cx.run_until_parked();
+    let mut titles = page.read_with(cx, |page, _| page.titles());
+    titles.sort();
+    assert_eq!(titles, ["Added", "Elsewhere", "Here"]);
+
+    // A click opens the heading in the editor's pane, so the agenda stays visible.
+    page.update_in(cx, |page, window, cx| {
+        page.open(PathBuf::from(path!("/notes/other.org")), 1, window, cx)
+    });
+    cx.run_until_parked();
+    workspace.read_with(cx, |workspace, cx| {
+        assert_eq!(workspace.panes().len(), 2);
+        let agenda_pane = workspace.pane_for(&page).unwrap();
+        assert_eq!(agenda_pane.read(cx).items_len(), 1);
+        let editor_pane = workspace.pane_for(&editor).unwrap();
+        assert_eq!(editor_pane.read(cx).items_len(), 2);
+    });
+}

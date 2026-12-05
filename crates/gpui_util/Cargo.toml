@@ -9,6 +9,7 @@ license = "Apache-2.0"
 doctest = false
 
 [dependencies]
+newvim_ledger.workspace = true
 log = { workspace = true, features = ["serde"] }
 anyhow.workspace = true
 rustc-hash.workspace = true
