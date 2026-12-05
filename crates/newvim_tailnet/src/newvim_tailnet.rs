@@ -228,7 +228,8 @@ fn explain(error: &Error, helper: bool) -> String {
     match (error, helper) {
         (Error::Stopped(detail), true) => format!("NewVim's built-in Tailscale could not start: {detail}"),
         (Error::NeedsLogin { auth_url: Some(url) }, true) => format!("Sign this computer in to your tailnet at {url}, then try again."),
-        (Error::NeedsLogin { auth_url: None }, true) => "NewVim's built-in Tailscale needs to sign in. Run `newvim-tsnet up` beside the app, then try again.".into(),
+        // The helper waits 10 seconds for a sign-in link; none usually means no network.
+        (Error::NeedsLogin { auth_url: None }, true) => "NewVim's built-in Tailscale could not get a sign-in link. Check this computer's internet connection, then try again.".into(),
         (error, _) => explain_installed(error),
     }
 }
@@ -338,6 +339,7 @@ mod tests {
             auth_url: Some("https://login.tailscale.com/a/x".into()),
         };
         assert!(explain(&login, true).contains("https://login.tailscale.com/a/x"));
+        assert!(explain(&Error::NeedsLogin { auth_url: None }, true).contains("internet"));
         assert_eq!(
             explain(&Error::NotInstalled, true),
             explain(&Error::NotInstalled, false)
