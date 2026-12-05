@@ -39,6 +39,10 @@ jobs:
         with:
           fetch-depth: 2
 
+      - name: Check remote server archive packaging
+        if: runner.os == 'macOS'
+        run: python3 scripts/tests/test_build_remote_server.py
+
       - name: Setup Node.js environment
         uses: actions/setup-node@v5
         with:

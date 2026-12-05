@@ -108,7 +108,17 @@ downloaded. NewVim copies its own archive over `ssh` (`upload_binary_over_ssh`):
 `newvim-remote-server-<os>-<arch>.gz` beside the app or in `<data dir>/remote_servers`.
 `scripts/build_remote_server.sh` builds the server for this machine (and for Linux musl
 targets when a cross linker is installed) and writes those archives to
-`target/remote_server/dist/`. In the Dev channel client and server must come from the same
+`target/remote_server/dist/`. For an automated build, pass one Rust target explicitly,
+for example `scripts/build_remote_server.sh aarch64-pc-windows-msvc`. This builds only
+that target, fails if its compiler/linker is unavailable, and never executes a foreign
+binary. Windows archives are ZIP files containing `remote_server.exe`, the name required
+by the SSH installer; creating them requires Python 3 (standard library only). Unix
+archives are gzip files. Explicit targets accept x86_64 and aarch64 for macOS, Linux
+(gnu or musl), and Windows (msvc). Use only one Linux ABI in a distribution: both produce
+the same platform archive name. This script creates archives; it does not yet publish
+or bundle them. Distribution is awaiting job 0076.
+
+In the Dev channel client and server must come from the same
 commit: the server's version is the commit hash.
 
 The server keeps worktrees, buffers, search, built-in language servers, Git, tasks,
