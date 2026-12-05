@@ -5722,6 +5722,7 @@ dependencies = [
  "log",
  "markdown_preview",
  "menu",
+ "newvim_arcade",
  "newvim_extensions",
  "newvim_import",
  "newvim_module",
@@ -5757,6 +5758,17 @@ dependencies = [
  "zed_actions",
  "zlog",
  "zlog_settings",
+]
+
+[[package]]
+name = "newvim_arcade"
+version = "0.1.0"
+dependencies = [
+ "gpui",
+ "newvim_module",
+ "theme",
+ "ui",
+ "workspace",
 ]
 
 [[package]]

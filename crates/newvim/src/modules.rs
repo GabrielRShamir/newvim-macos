@@ -29,6 +29,8 @@ pub static MODULES: &[Module] = &[
     newvim_welcome::MODULE,
     #[cfg(feature = "playground")]
     newvim_playground::MODULE,
+    #[cfg(feature = "arcade")]
+    newvim_arcade::MODULE,
     #[cfg(feature = "tailscale")]
     newvim_tailnet::MODULE,
     #[cfg(feature = "tabs")]
