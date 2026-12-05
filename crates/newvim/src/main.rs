@@ -97,6 +97,9 @@ fn main() {
         std::process::exit(code);
     }
 
+    // After `--user-data-dir`: the log path follows it.
+    init_file_logging(paths::logs_dir(), paths::log_file(), paths::old_log_file());
+
     let app = gpui_platform::application().with_assets(assets::Assets);
     // Finder hands files over as URLs: those it launched us with arrive before `run`.
     let (finder_urls, mut finder_rx) = futures::channel::mpsc::unbounded();
@@ -346,6 +349,26 @@ fn import_config(window: &mut gpui::Window, cx: &mut gpui::Context<Workspace>) {
     .detach_and_log_err(cx);
 }
 
+/// Logs to a file as well as stdout (Finder launches have no terminal), and writes a panic to
+/// that file before the default hook runs, so a crash leaves evidence. Rotated at 1 MB.
+fn init_file_logging(dir: &std::path::Path, log: &'static PathBuf, old_log: &'static PathBuf) {
+    if let Err(err) =
+        std::fs::create_dir_all(dir).and_then(|()| zlog::init_output_file(log, Some(old_log)))
+    {
+        log::error!("cannot write the log file {}: {err}", log.display());
+        return;
+    }
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        log::error!(
+            "panic: {info}\n{}",
+            std::backtrace::Backtrace::force_capture()
+        );
+        zlog::flush();
+        default_hook(info);
+    }));
+}
+
 /// Applies `reduce_motion`; the default, `system`, follows macOS Reduce Motion as it changes.
 fn follow_reduce_motion_setting(cx: &mut App) {
     use gpui::ReadGlobal as _;
@@ -393,6 +416,24 @@ fn build_window_options(_display: Option<uuid::Uuid>, _cx: &mut App) -> WindowOp
 mod tests {
     use gpui::{TestAppContext, UpdateGlobal as _};
     use settings::{ReduceMotionMode, SettingsStore};
+
+    #[test]
+    fn a_panic_is_written_to_the_log_file() {
+        let dir = std::env::temp_dir().join(format!("newvim-log-test-{}", std::process::id()));
+        let log: &'static std::path::PathBuf = Box::leak(Box::new(dir.join("NewVim.log")));
+        let old_log: &'static std::path::PathBuf = Box::leak(Box::new(dir.join("NewVim.log.old")));
+        zlog::try_init(None).ok();
+        super::init_file_logging(&dir, log, old_log);
+
+        std::panic::catch_unwind(|| panic!("probe panic")).ok();
+
+        let text = std::fs::read_to_string(log).unwrap();
+        std::fs::remove_dir_all(&dir).ok();
+        assert!(
+            text.contains("panic: panicked at") && text.contains("probe panic"),
+            "{text}"
+        );
+    }
 
     #[gpui::test]
     fn reduce_motion_follows_the_system_until_set(cx: &mut TestAppContext) {

@@ -1,7 +1,8 @@
 //! The menu bar. Everything a newcomer needs is reachable here without knowing a key
 //! binding; the menus show the current binding next to each item.
 
-use gpui::{App, Menu, MenuItem, OsAction, PromptLevel, actions};
+use gpui::{App, Menu, MenuItem, OsAction, PromptLevel, Window, actions};
+use util::ResultExt as _;
 
 actions!(
     newvim,
@@ -49,50 +50,48 @@ pub fn init(version: &'static str, cx: &mut App) {
     cx.on_action(|_: &Hide, cx| cx.hide());
     cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
     cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
-    cx.on_action(|_: &Minimize, cx| {
-        if let Some(window) = cx.active_window() {
-            window
-                .update(cx, |_, window, _| window.minimize_window())
-                .ok();
-        }
-    });
-    cx.on_action(|_: &Zoom, cx| {
-        if let Some(window) = cx.active_window() {
-            window.update(cx, |_, window, _| window.zoom_window()).ok();
-        }
-    });
+    cx.on_action(|_: &Minimize, cx| on_active_window(cx, |window, _| window.minimize_window()));
+    cx.on_action(|_: &Zoom, cx| on_active_window(cx, |window, _| window.zoom_window()));
     cx.on_action(|_: &zed_actions::ToggleFullScreen, cx| {
-        if let Some(window) = cx.active_window() {
-            window
-                .update(cx, |_, window, cx| {
-                    let simple = cfg!(target_os = "macos")
-                        && (window.is_simple_fullscreen()
-                            || (!window.is_fullscreen()
-                                && <workspace::WorkspaceSettings as settings::Settings>::get_global(
-                                    cx,
-                                )
-                                .fullscreen_mode
-                                    == settings::FullscreenMode::Simple));
-                    if simple {
-                        window.toggle_simple_fullscreen();
-                    } else {
-                        window.toggle_fullscreen();
-                    }
-                })
-                .ok();
-        }
+        on_active_window(cx, |window, cx| {
+            let simple = cfg!(target_os = "macos")
+                && (window.is_simple_fullscreen()
+                    || (!window.is_fullscreen()
+                        && <workspace::WorkspaceSettings as settings::Settings>::get_global(cx)
+                            .fullscreen_mode
+                            == settings::FullscreenMode::Simple));
+            if simple {
+                window.toggle_simple_fullscreen();
+            } else {
+                window.toggle_fullscreen();
+            }
+        })
     });
     cx.on_action(move |_: &zed_actions::About, cx| {
-        if let Some(window) = cx.active_window() {
-            window
-                .update(cx, |_, window, cx| {
-                    let detail = "A plain text editor made of switchable modules.\nNo AI, no telemetry, no sign-in.";
-                    drop(window.prompt(PromptLevel::Info, &format!("NewVim {version}"), Some(detail), &["OK"], cx));
-                })
-                .ok();
-        }
+        on_active_window(cx, move |window, cx| {
+            let detail =
+                "A plain text editor made of switchable modules.\nNo AI, no telemetry, no sign-in.";
+            drop(window.prompt(
+                PromptLevel::Info,
+                &format!("NewVim {version}"),
+                Some(detail),
+                &["OK"],
+                cx,
+            ));
+        })
     });
     cx.set_menus(menus());
+}
+
+/// Runs `f` on the active window after the current update ends. A global action handler runs
+/// while the key press or menu click is still updating that window, and updating it again from
+/// inside fails ("window not found"), so the action did nothing.
+fn on_active_window(cx: &mut App, f: impl FnOnce(&mut Window, &mut App) + 'static) {
+    if let Some(window) = cx.active_window() {
+        cx.defer(move |cx| {
+            window.update(cx, |_, window, cx| f(window, cx)).log_err();
+        });
+    }
 }
 
 fn menus() -> Vec<Menu> {
@@ -237,6 +236,27 @@ fn menus() -> Vec<Menu> {
 
 #[cfg(test)]
 mod tests {
+    // Job 0072: Ctrl-Cmd-F did nothing while the green button worked.
+    #[gpui::test]
+    fn ctrl_cmd_f_toggles_full_screen(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            let store = settings::SettingsStore::test(cx);
+            cx.set_global(store);
+            super::init("test", cx);
+            cx.bind_keys([gpui::KeyBinding::new(
+                "ctrl-cmd-f",
+                zed_actions::ToggleFullScreen,
+                None,
+            )]);
+        });
+        let window = cx.add_empty_window();
+        window.update(|window, _| window.activate_window());
+        window.simulate_keystrokes("ctrl-cmd-f");
+        assert!(window.update(|window, _| window.is_fullscreen()));
+        window.simulate_keystrokes("ctrl-cmd-f");
+        assert!(!window.update(|window, _| window.is_fullscreen()));
+    }
+
     #[gpui::test]
     fn full_screen_action_resolves_under_both_names(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
