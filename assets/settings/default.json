@@ -2500,6 +2500,11 @@
   "stable": {
     // "theme": "Andromeda"
   },
+  // Settings overrides to use when using NewVim Pre-Alpha.
+  // Mostly useful for developers who are managing multiple instances of NewVim.
+  "pre-alpha": {
+    // "theme": "Andromeda"
+  },
   // Settings overrides to use when using NewVim Dev.
   // Mostly useful for developers who are managing multiple instances of NewVim.
   "dev": {
