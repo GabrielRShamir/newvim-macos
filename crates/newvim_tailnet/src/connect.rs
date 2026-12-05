@@ -1,7 +1,10 @@
 //! Connecting to the chosen device: a modal for progress and passwords, then a new
 //! window holding the remote folder. The local window is left as it was.
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 use anyhow::{Context as _, Result};
 use askpass::EncryptedPassword;
@@ -39,6 +42,7 @@ pub fn remembered_user(host: &str) -> String {
 pub fn open(
     peer: Peer,
     address: Address,
+    helper: Option<PathBuf>,
     workspace: WeakEntity<Workspace>,
     app_state: Arc<AppState>,
     window: &mut Window,
@@ -70,7 +74,7 @@ pub fn open(
                 .write_kvp(key, user)
                 .await
                 .ok();
-            let options = connection_options(&peer, &address, cx).await?;
+            let options = connection_options(&peer, &address, helper.as_deref(), cx).await?;
             // Closing the modal drops the other end of `cancel_rx`, which also lands here.
             let connection = select! {
                 _ = cancel_rx => return anyhow::Ok(()),
@@ -137,19 +141,24 @@ pub fn open(
 /// `ssh` options for `address`. For a peer that runs Tailscale SSH, exactly the host keys
 /// Tailscale reports are trusted: no "are you sure?" question on first contact, and a
 /// changed key is refused. Any other peer goes through the user's own `known_hosts`.
+/// With the bundled `helper`, ssh reaches the peer through it, since this computer
+/// itself is not on the tailnet.
 async fn connection_options(
     peer: &Peer,
     address: &Address,
+    helper: Option<&Path>,
     cx: &mut AsyncApp,
 ) -> Result<RemoteConnectionOptions> {
-    let mut args = None;
+    let mut args: Vec<String> = helper
+        .map(|helper| vec!["-o".into(), proxy_command(helper)])
+        .unwrap_or_default();
     if peer.runs_ssh() {
         let file = paths::data_dir()
             .join("tailscale_known_hosts")
             .join(&address.host);
         let lines = peer.known_hosts(&address.host);
         // ssh splits this option's value on spaces unless it is quoted.
-        args = Some(vec![
+        args.extend([
             "-o".into(),
             format!("UserKnownHostsFile=\"{}\"", file.display()),
             "-o".into(),
@@ -164,12 +173,26 @@ async fn connection_options(
     Ok(RemoteConnectionOptions::Ssh(SshConnectionOptions {
         host: address.host.clone().into(),
         username: Some(address.user.clone()),
-        args,
+        args: (!args.is_empty()).then_some(args),
         nickname: Some(peer.host_name.clone()),
         // The device may have no internet access, and there is no download site anyway.
         upload_binary_over_ssh: true,
         ..Default::default()
     }))
+}
+
+/// `ProxyCommand=<helper> proxy %h %p`. ssh keeps the rest of this option verbatim, expands
+/// `%` tokens, then hands it to a shell, so the path is quoted for that shell and any `%`
+/// in it is doubled.
+fn proxy_command(helper: &Path) -> String {
+    let path = helper.to_string_lossy().replace('%', "%%");
+    let quoted = if cfg!(windows) {
+        // Windows paths cannot contain `"`.
+        format!("\"{path}\"")
+    } else {
+        format!("'{}'", path.replace('\'', r"'\''"))
+    };
+    format!("ProxyCommand={quoted} proxy %h %p")
 }
 
 /// The server program to copy to a device of this `platform`: an archive beside this
@@ -379,6 +402,37 @@ impl Focusable for ConnectModal {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    #[allow(clippy::disallowed_methods)] // A test may block on a one-line shell.
+    fn proxy_command_survives_spaces_quotes_and_percent_signs() {
+        assert_eq!(
+            proxy_command(Path::new(
+                "/Applications/New Vim.app/Contents/MacOS/newvim-tsnet"
+            )),
+            "ProxyCommand='/Applications/New Vim.app/Contents/MacOS/newvim-tsnet' proxy %h %p"
+        );
+        let odd = proxy_command(Path::new("/tmp/it's 100%;$(x)/newvim-tsnet"));
+        assert_eq!(
+            odd,
+            r"ProxyCommand='/tmp/it'\''s 100%%;$(x)/newvim-tsnet' proxy %h %p"
+        );
+        // What the shell receives once ssh has expanded `%%`, `%h` and `%p`.
+        let command = odd
+            .trim_start_matches("ProxyCommand=")
+            .replace("%h", "peer")
+            .replace("%p", "22")
+            .replace("%%", "%");
+        let output = std::process::Command::new("/bin/sh")
+            .args(["-c", &format!("set -- {command}; printf '%s\\n' \"$@\"")])
+            .output()
+            .unwrap();
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            "/tmp/it's 100%;$(x)/newvim-tsnet\nproxy\npeer\n22\n"
+        );
+    }
 
     #[test]
     fn server_archive_names_match_the_build_script() {
