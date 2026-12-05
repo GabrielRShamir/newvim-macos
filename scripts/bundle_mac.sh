@@ -126,9 +126,11 @@ if [[ -n "$remote_servers_dir" ]]; then
     --expected-commit "$commit" \
     --expected-channel "$channel" \
     --expected-server-version "$expected_server_version"
+  # Like Rex.app, bundle only the Mac servers; other hosts get a signed download.
   mkdir -p "$app/Contents/Resources/remote_servers"
-  cp -R "$remote_servers_dir/." "$app/Contents/Resources/remote_servers/"
-  echo "remote_servers: bundled verified archives in Contents/Resources/remote_servers"
+  cp "$remote_servers_dir/manifest.json" "$remote_servers_dir"/newvim-remote-server-macos-*.gz \
+    "$app/Contents/Resources/remote_servers/"
+  echo "remote_servers: bundled verified macOS archives in Contents/Resources/remote_servers"
 fi
 
 codesign --force --deep --sign - "$app"

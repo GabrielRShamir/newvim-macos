@@ -72,14 +72,33 @@
   `Contents/Helpers/`. NewVim adopts `Contents/Resources/remote_servers/` for server
   archives while preserving NewVim's own minimum OS (12.0) and offline SSH upload design.
 
-## Remaining delivery (blocked on question 0076 / multi-OS runners)
+## Distribution: the Rex.app model (question 0076, decided 2026-12-04)
 
-1. Apply the accepted answer to question 0076 (Option A: bundle the verified
-   `remote_servers` directory into release app builds by default; Option B: attach the
-   standalone `.tar.gz` server pack to releases and document unpacking to
-   `<data dir>/remote_servers`).
-2. Run `.github/workflows/remote-server.yml` on GitHub Actions (after merge to `main` so
-   `workflow_dispatch` is active) to prove real builds and `--smoke-test` on the other
-   five host runners (`macos-15-intel`, `ubuntu-24.04`, `ubuntu-24.04-arm`,
-   `windows-2025`, `windows-11-arm`).
-3. Verify an end-to-end SSH remote session against a real peer with the packaged archive.
+Learned from `/Applications/Rex.app` (REA plus `strings`): Rex bundles only its native
+macOS server (`Contents/Helpers/Rex Server.rex`). For anything else, the app downloads a
+signed server per release channel from its own release host, checks the signature, deletes
+a download that fails the check, and falls back to the bundled server. NewVim does the same:
+
+- `scripts/bundle_mac.sh --remote-servers-dir DIR` bundles only `manifest.json` plus the
+  `newvim-remote-server-macos-*.gz` archives.
+- When no bundled or cached archive matches, `crates/newvim_tailnet/src/server_release.rs`
+  downloads `manifest.json`, `manifest.json.sig` and the platform archive from GitHub
+  release `server-<server_version>` with `curl` (HTTPS only). It checks the signature with
+  `ssh-keygen -Y verify` against `server_signers` (identity `newvim-release`, namespace
+  `newvim-remote-server`), then the manifest's `server_version` and the archive's SHA-256,
+  and caches the result in `<data dir>/remote_servers/<server_version>/`. A download that
+  fails any check is deleted. The archive is still uploaded over ssh, so the remote host
+  needs no internet access.
+- `.github/workflows/remote-server.yml` with `publish: true` signs `manifest.json` using
+  the `NEWVIM_SERVER_SIGNING_KEY` secret, checks that signature against `server_signers`,
+  and publishes the release.
+
+## Remaining delivery
+
+1. Store the private signing key (`~/.ssh/newvim_server_signing` on the build Mac) as
+   the repository secret `NEWVIM_SERVER_SIGNING_KEY`.
+2. Run `.github/workflows/remote-server.yml` with `publish: true` on GitHub Actions
+   (after merge to `main`) to prove builds on the other five host runners and publish
+   the first signed release.
+3. Verify an end-to-end SSH remote session against a real peer, using both a bundled
+   archive and a downloaded one.

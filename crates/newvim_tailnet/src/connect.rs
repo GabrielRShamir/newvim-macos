@@ -169,31 +169,50 @@ async fn connection_options(
         username: Some(address.user.clone()),
         args,
         nickname: Some(peer.host_name.clone()),
-        // The device may have no internet access, and there is no download site anyway.
+        // The device may have no internet access; this computer fetches the server instead.
         upload_binary_over_ssh: true,
         ..Default::default()
     }))
 }
 
-const SERVER_MANIFEST_NAME: &str = "manifest.json";
+use crate::server_release::MANIFEST as SERVER_MANIFEST_NAME;
 
 /// The server program to copy to a device of this `platform`: an archive bundled in the
-/// app or installed in the data folder. The remote side unpacks it, so it must be compressed.
-fn server_binary(
+/// app, installed or cached in the data folder, or else downloaded from NewVim's signed
+/// GitHub release (as Rex.app does). The remote side unpacks it, so it must be compressed.
+async fn server_binary(
     platform: RemotePlatform,
     release_channel: ReleaseChannel,
     version: Option<&Version>,
 ) -> Result<PathBuf> {
     let current_exe = std::env::current_exe().ok();
     let data_dir = paths::remote_servers_dir();
-    let search_dirs = server_search_dirs(current_exe.as_deref(), data_dir);
+    let mut search_dirs = server_search_dirs(current_exe.as_deref(), data_dir);
     let expected_version = version.map(|version| remote::server_version(release_channel, version));
-    find_server_binary(
+    if let Some(expected) = &expected_version {
+        search_dirs.push(data_dir.join(expected));
+    }
+    let not_found = match find_server_binary(
         platform,
         expected_version.as_deref(),
         &search_dirs,
         data_dir,
+    ) {
+        Ok(path) => return Ok(path),
+        Err(error) => error,
+    };
+    let Some(expected) = expected_version else {
+        return Err(not_found);
+    };
+    let (os, arch) = (platform.os.as_str(), platform.arch.as_str());
+    crate::server_release::download(
+        &format!("{os}-{arch}"),
+        &server_archive_name(os, arch),
+        &expected,
+        data_dir,
     )
+    .await
+    .map_err(|error| error.context(format!("{not_found:#}")))
 }
 
 /// Ordered search directories for bundled or installed `newvim-remote-server` archives.
@@ -362,9 +381,11 @@ impl RemoteClientDelegate for Delegate {
         platform: RemotePlatform,
         release_channel: ReleaseChannel,
         version: Option<Version>,
-        _: &mut AsyncApp,
+        cx: &mut AsyncApp,
     ) -> Task<Result<PathBuf>> {
-        Task::ready(server_binary(platform, release_channel, version.as_ref()))
+        cx.background_spawn(async move {
+            server_binary(platform, release_channel, version.as_ref()).await
+        })
     }
 
     fn set_status(&self, status: Option<&str>, cx: &mut AsyncApp) {

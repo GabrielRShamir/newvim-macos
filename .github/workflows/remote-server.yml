@@ -19,6 +19,11 @@ on:
         required: false
         default: false
         type: boolean
+      publish:
+        description: "Sign and publish the servers as GitHub release server-<server_version>"
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       channel:
@@ -26,6 +31,14 @@ on:
         required: false
         default: ""
         type: string
+      publish:
+        description: "Sign and publish the servers as GitHub release server-<server_version>"
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      NEWVIM_SERVER_SIGNING_KEY:
+        required: false
     outputs:
       server_version:
         description: "Pinned newvim-remote-server version string"
@@ -293,3 +306,63 @@ jobs:
           path: assembled/newvim-remote-servers-*.tar.gz
           if-no-files-found: error
           retention-days: 14
+
+  publish:
+    name: Sign and publish the server release
+    # The app downloads servers it does not bundle from this release (crates/newvim_tailnet/src/server_release.rs).
+    if: ${{ inputs.publish && !inputs.allow_partial }}
+    needs: [plan, assemble]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out the trusted signer key
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          path: signers
+          sparse-checkout: crates/newvim_tailnet/src/server_signers
+          sparse-checkout-cone-mode: false
+
+      - name: Download verified remote_servers directory
+        uses: actions/download-artifact@v4
+        with:
+          name: newvim-remote-servers-dir
+          path: remote_servers
+
+      - name: Sign manifest.json
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.NEWVIM_SERVER_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$SIGNING_KEY" ]]; then
+            echo "Secret NEWVIM_SERVER_SIGNING_KEY is not set" >&2
+            exit 1
+          fi
+          key="$RUNNER_TEMP/signing_key"
+          install -m 600 /dev/null "$key"
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          # Namespace and identity must match server_release.rs.
+          ssh-keygen -Y sign -n newvim-remote-server -f "$key" remote_servers/manifest.json
+          rm -f "$key"
+          # Fail here, not in the app, if the secret does not match the key the app trusts.
+          ssh-keygen -Y verify -f signers/crates/newvim_tailnet/src/server_signers -I newvim-release \
+            -n newvim-remote-server -s remote_servers/manifest.json.sig < remote_servers/manifest.json
+
+      - name: Publish release server-${{ needs.plan.outputs.server_version }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: server-${{ needs.plan.outputs.server_version }}
+          COMMIT: ${{ needs.plan.outputs.commit }}
+        run: |
+          set -euo pipefail
+          files=(remote_servers/manifest.json remote_servers/manifest.json.sig remote_servers/newvim-remote-server-*)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
+              --prerelease --title "newvim-remote-server $TAG" \
+              --notes "Signed newvim-remote-server archives for all six host targets. NewVim downloads these automatically."
+          fi

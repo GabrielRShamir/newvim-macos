@@ -103,8 +103,8 @@ Host keys: for a peer that runs Tailscale SSH, the keys Tailscale reports are wr
 question and a changed key is refused. Other peers use the user's own `known_hosts`.
 
 Server program: the remote side runs `newvim-remote-server` (the port of Zed's
-`remote_server`, `crates/remote_server`, installed under `~/.newvim_server/`). Nothing is
-downloaded. NewVim copies its own archive over `ssh` (`upload_binary_over_ssh`):
+`remote_server`, `crates/remote_server`, installed under `~/.newvim_server/`). The remote host
+downloads nothing. NewVim copies its own archive over `ssh` (`upload_binary_over_ssh`):
 `newvim-remote-server-<os>-<arch>.{gz,zip}` inside `Contents/Resources/remote_servers`
 (for a macOS `.app` bundle), `<exe dir>/remote_servers`, beside the app executable, or in
 `<data dir>/remote_servers`. When a `manifest.json` is present alongside the archives,
@@ -126,8 +126,14 @@ a commit-pinned six-target directory (`manifest.json` + `SHA256SUMS` + optional 
 server pack), `.github/workflows/remote-server.yml` runs the six native host builds and
 assembly job, and `scripts/bundle_mac.sh --remote-servers-dir DIR` stages verified
 archives into `NewVim.app/Contents/Resources/remote_servers` before strict code signing.
-Default release distribution (Option A bundled vs Option B separate server pack) is
-awaiting job 0076.
+Distribution follows Rex.app (question 0076): the app bundles only the macOS archives.
+For any other host, NewVim downloads `newvim-remote-server-<os>-<arch>` from GitHub release
+`server-<server_version>` using `curl`. The download is used only if `manifest.json.sig`
+verifies with `ssh-keygen -Y verify` against `crates/newvim_tailnet/src/server_signers`
+and the manifest's version and SHA-256 match. It is cached in
+`<data dir>/remote_servers/<server_version>/` and uploaded over ssh as before. This is the
+one place the app downloads anything; it runs only when a remote host needs a server the
+app does not have.
 
 In the Dev channel client and server must come from the same
 commit: the server's version is the commit hash.
